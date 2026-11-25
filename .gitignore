@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+**/node_modules/
+
+# builds
+dist/
+**/dist/
+client/.vite/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+server/.env
+client/.env
+client/.env.local
+
+# local sqlite database
+*.db
+*.db-journal
+server/dev.db
+server/prisma/*.db
+server/prisma/*.db-journal
+
+# misc
+*.log
+.DS_Store

@@ -1,0 +1,20 @@
+# Render blueprint for the RevenueOS backend (Node + Express + WebSocket + SSE).
+# Free plan. SQLite + seed-on-boot, so no separate database is needed.
+#   Deploy: Render dashboard → New → Blueprint → pick this repo.
+#   Then set DEEPSEEK_API_KEY in the service's Environment tab (not committed here).
+services:
+  - type: web
+    name: revenueos-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install --include=dev && npx prisma generate
+    startCommand: npx prisma db push --skip-generate --accept-data-loss && npx tsx src/index.ts
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: DEEPSEEK_BASE_URL
+        value: https://api.deepseek.com
+      - key: DEEPSEEK_API_KEY
+        sync: false # set this in the Render dashboard; never commit the key

@@ -1,0 +1,67 @@
+// SQLite locally for zero-setup dev. For prod: change provider to "postgresql"
+// and the String JSON fields below can become Json. That is the only change.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String
+  orders    Order[]
+  createdAt DateTime @default(now())
+}
+
+model Order {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  items      String // JSON string: [{ title, qty, price }]
+  total      Int // cents
+  status     String // abandoned | payment_failed | completed
+  createdAt  DateTime @default(now())
+  lead       Lead?
+}
+
+model Lead {
+  id         String   @id @default(cuid())
+  orderId    String   @unique
+  order      Order    @relation(fields: [orderId], references: [id])
+  type       String // recovery | upsell | reorder | high_ticket
+  score      Float
+  status     String   @default("queued") // queued | in_call | won | lost | callback
+  assignedTo String?
+  playbook   String? // JSON: [{ trigger, rebuttal }]  (pre-computed in prep)
+  prep       String? // JSON: { summary, talkingTrack, upsell }
+  call       Call?
+  createdAt  DateTime @default(now())
+}
+
+model Call {
+  id             String    @id @default(cuid())
+  leadId         String    @unique
+  lead           Lead      @relation(fields: [leadId], references: [id])
+  closerId       String
+  transcript     String    @default("[]") // JSON: [{ role, text, ts }]
+  nudges         String    @default("[]") // JSON: [{ text, ts, source }]
+  outcome        String? // won | lost | callback
+  qaScore        Int?
+  summary        String?
+  revenue        Int       @default(0)
+  paymentLinkUrl String?
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+}
+
+model Closer {
+  id               String @id @default(cuid())
+  name             String
+  revenueRecovered Int    @default(0)
+  callsHandled     Int    @default(0)
+}
