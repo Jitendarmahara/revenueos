@@ -28,6 +28,13 @@ Nothing is seeded, and the dev-only tools that could inject non-sandbox data (Fi
 recording) are refused server-side and hidden in the UI. `LEADS_SOURCE=mock` uses generated demo data.
 
 ## Run (dev)
+
+**Fastest — one command** (Docker required; add a DeepSeek key to `server/.env` for the AI features):
+```bash
+./start.sh        # infra + backend + frontend, then open http://localhost:5173
+```
+
+**Or step by step** (two terminals):
 ```bash
 docker compose up -d            # Postgres, Redis, Kafka, s3-mock
 
