@@ -3,9 +3,8 @@ import type { OrderInput } from "./types.js";
 
 export type IngestResult = { orderId: string; created: boolean };
 
-// Backend box: accept an order, write it + an outbox row in ONE transaction.
-// No lead/scoring here — that happens downstream in the Kafka worker, exactly
-// as the diagram shows (Backend -> DB+outbox -> queue -> consumers classify/score).
+// Accept an order and write it + an outbox row in ONE transaction; scoring happens
+// downstream in the Kafka worker (Backend -> DB+outbox -> queue -> consumers).
 export async function ingestOrder(input: OrderInput): Promise<IngestResult> {
   // Idempotent: the same source id never creates two orders (redelivery-safe).
   if (input.externalId) {

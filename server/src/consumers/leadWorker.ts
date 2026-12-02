@@ -31,18 +31,15 @@ async function processOrder(orderId: string): Promise<void> {
   });
   if (!order) return;
 
-  // 1. classify. Prior purchases = what we've seen in our own DB PLUS what the
-  // source reported about this customer's history (sandbox customers are new to us).
+  // Prior purchases = our own DB plus the history the source reports (sandbox customers are new to us).
   const ownOrders = await prisma.order.count({
     where: { customerId: order.customerId },
   });
   const priorOrders = ownOrders + order.customer.pastOrders;
   const type = classifyOrder({ status: order.status, total: order.total, priorOrders });
 
-  // 2. score / rank
   const score = scoreLead({ type, total: order.total, createdAt: order.createdAt });
 
-  // 3. save the lead (upsert = idempotent on redelivery)
   const lead = await prisma.lead.upsert({
     where: { orderId: order.id },
     create: { orderId: order.id, type, score },
@@ -56,7 +53,7 @@ async function processOrder(orderId: string): Promise<void> {
     customer: order.customer.name,
   });
 
-  // 4. kick off AI prep so the call is instant later (best-effort, off the hot path)
+  // Prep ahead of time so the call is instant later (best-effort, off the hot path).
   generatePrepForLead(lead.id).catch((e) =>
     console.error("[worker] prep failed for", lead.id, e?.message ?? e)
   );

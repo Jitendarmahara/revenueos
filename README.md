@@ -18,7 +18,7 @@ Makes a human phone-sales team (like iSellForYou's closers) close more per hour.
 - **LLM:** DeepSeek behind a provider-agnostic adapter (`deepseek-chat` for live nudges/prep,
   `deepseek-reasoner` for the review rubric)
 - **Telephony / transcripts:** Aircall API (calls + diarized transcription), swappable sandbox↔real via
-  one env var. Live browser demo uses the Web Speech API; recordings can use Whisper/Deepgram.
+  one env var. Live browser demo uses the Web Speech API; recordings are transcribed with Deepgram.
 - **Realtime:** WebSocket (live call) + SSE (dashboard)
 
 ## Data sources — zero pre-seed

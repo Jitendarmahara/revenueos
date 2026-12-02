@@ -40,8 +40,7 @@ export function attachCallSocket(server: Server) {
     const orderTotal = lead.order.total;
 
     await ensureLiveCloser();
-    // A live call keeps its own record — never reuse an Aircall call on the same lead,
-    // or the demo would overwrite that review and misattribute the closer.
+    // Live calls keep their own record — never reuse an Aircall call on the lead.
     const call =
       (await prisma.call.findFirst({ where: { leadId, source: "live" }, orderBy: { startedAt: "desc" } })) ??
       (await prisma.call.create({ data: { leadId, closerId: "demo-closer", source: "live", direction } }));
@@ -53,7 +52,6 @@ export function attachCallSocket(server: Server) {
 
     safeSend({ type: "ready", playbookSize: playbook.length, direction });
 
-    // Outbound/inbound both get a suggested opening line the moment the call connects.
     void streamNudge("opening");
 
     ws.on("message", async (raw) => {
@@ -68,7 +66,6 @@ export function attachCallSocket(server: Server) {
         const line: Line = { role: msg.role, text: String(msg.text ?? ""), ts: Date.now() };
         transcript.push(line);
 
-        // React to a finished customer utterance (any real content, not just long ones).
         if (msg.final && msg.role === "customer" && /[a-z0-9]/i.test(line.text) && line.text.trim().length >= 2) {
           const hit = matchPlaybook(line.text, playbook);
           if (hit) {
@@ -87,10 +84,8 @@ export function attachCallSocket(server: Server) {
 
     ws.on("close", persist);
 
-    // Produces one copilot line. The model decides; it may answer NONE to stay silent
-    // (call wrapping up / nothing useful to add) — then we show no nudge at all. We
-    // buffer the reply before showing it, so the previous line stays until a real new
-    // one is ready and a NONE never flashes on screen.
+    // One copilot line. The model may answer NONE to stay silent; we buffer the reply
+    // so the previous line holds until a real one is ready and NONE never flashes.
     async function streamNudge(mode: "opening" | "reply", lastCustomer?: string) {
       const recent = transcript.slice(-6).map((t) => `${t.role}: ${t.text}`).join("\n");
       const { system, user } = nudgeMessages({

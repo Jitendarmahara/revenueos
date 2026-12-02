@@ -1,7 +1,6 @@
 import { ingestOrder } from "../ingest.js";
 import type { OrderInput } from "../types.js";
 
-// Poll ISFY's leads endpoint and feed each lead into the pipeline.
 // Idempotent ingest (by externalId) means re-polling the same lead is a no-op.
 export function startIsfyPoller(): void {
   const url = process.env.LEADS_ENDPOINT_URL;
@@ -41,18 +40,14 @@ export function startIsfyPoller(): void {
   console.log(`[leads:isfy] polling ${url} every ${everyMs / 1000}s`);
 }
 
-// Maps ISFY's lead payload into the normalized OrderInput. This is the only
-// place that knows their field names; everything downstream uses OrderInput.
-// Shape (sandbox): { event_type, customer{first_name,last_name,email,phone,past_orders},
-//   order{id,status,total_cents,items[{name,quantity,unit_price_cents}]} }.
-// The single-lead endpoint wraps the lead in { data: {...} }; list rows are flat.
+// Maps ISFY's lead payload into the normalized OrderInput — the only place that
+// knows their field names. The single-lead endpoint wraps it in { data: {...} }.
 export function mapIsfyLead(raw: any): OrderInput {
   const lead = raw?.data && typeof raw.data === "object" && raw.data.id ? raw.data : raw;
   const order = lead.order ?? {};
   const cust = lead.customer ?? {};
 
-  // ISFY sends amounts in explicit *_cents fields — trust them as-is. Only the
-  // generic `price`/`total` fallbacks (other sources) need dollars-vs-cents guessing.
+  // ISFY sends explicit *_cents fields — trust them; only generic price/total guess.
   const items =
     Array.isArray(order.items) && order.items.length
       ? order.items.map((i: any) => ({

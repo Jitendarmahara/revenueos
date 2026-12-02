@@ -18,7 +18,6 @@ export const callsRouter = Router();
 const CLOSER_ID = "demo-closer";
 const CLOSER_NAME = "Demo Closer";
 
-// Ensure a Call row exists for a lead.
 async function ensureCall(leadId: string) {
   const existing = await prisma.call.findFirst({
     where: { leadId },
@@ -28,7 +27,6 @@ async function ensureCall(leadId: string) {
   return prisma.call.create({ data: { leadId, closerId: CLOSER_ID } });
 }
 
-// Generate a payment link for the lead's order total.
 callsRouter.post("/:leadId/payment-link", async (req, res) => {
   const lead = await prisma.lead.findUnique({
     where: { id: req.params.leadId },
@@ -43,7 +41,6 @@ callsRouter.post("/:leadId/payment-link", async (req, res) => {
   res.json({ url: link.url, amount: lead.order.total, mock: link.mock });
 });
 
-// Mark the payment paid: attribute revenue, close the lead, credit the closer.
 callsRouter.post("/:leadId/mark-paid", async (req, res) => {
   const lead = await prisma.lead.findUnique({
     where: { id: req.params.leadId },
@@ -72,13 +69,10 @@ callsRouter.post("/:leadId/mark-paid", async (req, res) => {
   void runQa(lead.id, revenue).catch((e) => console.error(`[mark-paid] review failed for ${lead.id}:`, e?.message ?? e));
 });
 
-// The bundled sample recordings available to analyze (stand-ins for Aircall audio).
 callsRouter.get("/samples", async (_req, res) => {
   res.json(await listSamples());
 });
 
-// Completed-calls history: every call that's been graded, newest first, with its
-// outcome, QA score, summary, coaching and recovered revenue.
 callsRouter.get("/history", async (_req, res) => {
   const calls = await prisma.call.findMany({
     where: { outcome: { not: null } },
@@ -103,12 +97,8 @@ callsRouter.get("/history", async (_req, res) => {
   );
 });
 
-// Analyze a call recording end-to-end: transcribe (diarized) -> store on the call
-// -> post-call QA. This is the recording -> transcription -> QA loop, running on a
-// sample MP3 today and on real Aircall recordings the moment a key is provided.
 callsRouter.post("/:leadId/analyze-recording", async (req, res) => {
-  // Static espeak samples are a stand-in used only in mock mode. In sandbox mode the
-  // real data is the live Aircall calls, so this path is refused (no static data).
+  // Sample recordings are a mock-mode stand-in; sandbox mode uses live Aircall only.
   if (process.env.LEADS_SOURCE === "isfy")
     return res
       .status(403)
@@ -135,7 +125,6 @@ callsRouter.post("/:leadId/analyze-recording", async (req, res) => {
       await writeCachedTranscription(slug, transcription);
     }
 
-    // Persist the diarized transcript on the call, then grade it.
     const transcript = transcription.utterances.map((u) => ({
       role: u.speaker,
       text: u.text,
@@ -147,7 +136,6 @@ callsRouter.post("/:leadId/analyze-recording", async (req, res) => {
       data: { transcript: JSON.stringify(transcript), recordingKey: `sample:${slug}`, source: "recording" },
     });
 
-    // Grade against the amount the sample call is about (falls back to the lead's).
     const total = (await sampleOrderTotal(sample.manifest)) || lead.order.total;
     const qa = await runQa(lead.id, total);
     res.json({ slug, engine: transcriber.name, transcription, qa });
@@ -156,7 +144,6 @@ callsRouter.post("/:leadId/analyze-recording", async (req, res) => {
   }
 });
 
-// Post-call QA with the reasoning model: outcome, qaScore, summary, coaching.
 callsRouter.post("/:leadId/qa", async (req, res) => {
   try {
     const result = await runQa(req.params.leadId);

@@ -22,11 +22,9 @@ server/dev.db
 server/prisma/*.db
 server/prisma/*.db-journal
 
-# python STT tooling — virtualenv + generated audio are bulky/local only
-tools/stt/venv/
-**/__pycache__/
-*.pyc
-tools/stt/recordings/
+# call recordings + generated audio — bulky/local only
+server/recordings/
+tools/stt/
 *.wav
 *.mp3
 

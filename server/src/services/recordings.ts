@@ -3,10 +3,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Transcription } from "./transcription/index.js";
 
-// Where the bundled sample call recordings live (mp3 + manifest per call). These
-// stand in for Aircall recordings until ISFY provisions real audio/keys.
 export function recordingsDir(): string {
-  return process.env.RECORDINGS_DIR ?? path.resolve(process.cwd(), "../tools/stt/recordings");
+  return process.env.RECORDINGS_DIR ?? path.resolve(process.cwd(), "recordings");
 }
 
 export interface SampleInfo {
@@ -41,8 +39,6 @@ export function resolveSample(slug: string): { audio: string; manifest: string }
   return { audio, manifest: existsSync(manifest) ? manifest : "" };
 }
 
-// The order amount a sample call is actually about — so QA grades the call on its
-// own numbers, not the (possibly different) lead it was auto-matched to. 0 = unknown.
 export async function sampleOrderTotal(manifestPath: string): Promise<number> {
   if (!manifestPath || !existsSync(manifestPath)) return 0;
   try {
@@ -52,8 +48,6 @@ export async function sampleOrderTotal(manifestPath: string): Promise<number> {
   }
 }
 
-// First transcription of a sample is real STT; we cache it next to the audio so
-// repeat demos are instant (and survive a read-only deploy FS, which just re-runs STT).
 export async function readCachedTranscription(slug: string): Promise<Transcription | null> {
   const p = path.join(recordingsDir(), `call_${slug}.transcript.json`);
   if (!existsSync(p)) return null;
@@ -75,8 +69,6 @@ export async function writeCachedTranscription(slug: string, tr: Transcription):
   }
 }
 
-// Auto-pick the sample that best fits a lead, so the demo flows from the queue
-// straight into a relevant recording. An explicit slug from the client wins.
 export function pickSlugForLead(lead: { type: string; order: { status: string } }): string {
   if (lead.type === "high_ticket") return "high_ticket";
   if (lead.order.status === "payment_failed") return "recovery_payment_failed";
