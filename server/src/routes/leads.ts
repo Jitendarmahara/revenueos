@@ -3,10 +3,10 @@ import { prisma } from "../db.js";
 
 export const leadsRouter = Router();
 
-// Ranked queue: highest score first, still-open leads only.
+// Ranked queue: highest score first, leads waiting to be called (in-call shown separately).
 leadsRouter.get("/", async (_req, res) => {
   const leads = await prisma.lead.findMany({
-    where: { status: { in: ["queued", "in_call", "callback"] } },
+    where: { status: { in: ["queued", "callback"] } },
     orderBy: { score: "desc" },
     include: { order: { include: { customer: true } } },
   });

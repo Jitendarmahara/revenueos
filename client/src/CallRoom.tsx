@@ -43,6 +43,8 @@ export default function CallRoom({
   const [draft, setDraft] = useState("");
   // Who the mic + text box are attributed to (one mic can't separate voices).
   const [speaker, setSpeaker] = useState<"customer" | "closer">("customer");
+  // Who placed the call — changes how the copilot frames its suggestions.
+  const [direction, setDirection] = useState<"outbound" | "inbound">("outbound");
 
   // close + QA state
   const [payLink, setPayLink] = useState<PaymentLink | null>(null);
@@ -150,16 +152,19 @@ export default function CallRoom({
   }
 
   function startCall() {
-    const ws = new WebSocket(`${WS_BASE}/ws/call?leadId=${lead.id}`);
+    const ws = new WebSocket(`${WS_BASE}/ws/call?leadId=${lead.id}&direction=${direction}`);
     wsRef.current = ws;
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === "nudge") setInstant({ trigger: m.trigger, text: m.text });
-      else if (m.type === "nudge_start") setRefine({ text: "", streaming: true });
+      else if (m.type === "nudge_start") {
+        setInstant(null);
+        setRefine({ text: "", streaming: true });
+      }
       else if (m.type === "nudge_delta")
         setRefine((r) => ({ text: (r?.text ?? "") + m.text, streaming: true }));
       else if (m.type === "nudge_done")
-        setRefine((r) => (r ? { ...r, streaming: false } : r));
+        setRefine({ text: m.text, streaming: false });
       else if (m.type === "ended") {
         try {
           wsRef.current?.close();
@@ -180,7 +185,8 @@ export default function CallRoom({
     setQa(null);
     setQaErr(null);
     qaStartedRef.current = false;
-    pickSpeaker("customer");
+    // Whoever placed the call speaks first.
+    pickSpeaker(direction === "outbound" ? "closer" : "customer");
 
     const rec = createRecognizer((text, isFinal) => {
       if (isFinal) {
@@ -198,11 +204,8 @@ export default function CallRoom({
   }
 
   function sendLine(role: "customer" | "closer", text: string) {
-    // The copilot reacts to the customer; a new customer line clears old nudges.
-    if (role === "customer") {
-      setInstant(null);
-      setRefine(null);
-    }
+    // Keep the current suggestion on screen until the next one starts streaming
+    // (the server's nudge_start clears it), so it never flashes empty mid-call.
     setLines((l) => [...l, { role, text }]);
     wsRef.current?.send(JSON.stringify({ type: "transcript", role, text, final: true }));
   }
@@ -249,6 +252,23 @@ export default function CallRoom({
           </div>
           {!calling ? (
             <div className="flex items-center gap-2.5">
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500">Call direction</span>
+                <div className="flex rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-xs font-medium">
+                  <button
+                    onClick={() => setDirection("outbound")}
+                    className={`rounded-md px-2.5 py-1 transition ${direction === "outbound" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}`}
+                  >
+                    I'm calling them
+                  </button>
+                  <button
+                    onClick={() => setDirection("inbound")}
+                    className={`rounded-md px-2.5 py-1 transition ${direction === "inbound" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}`}
+                  >
+                    They called me
+                  </button>
+                </div>
+              </div>
               {!sandbox && (
                 <button
                   onClick={doAnalyzeRecording}
@@ -293,9 +313,12 @@ export default function CallRoom({
 
               {!instant && !refine && (
                 <div className="rounded-xl border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-500">
-                  Speak or type a <span className="text-neutral-300">customer</span> line (e.g.
-                  “that’s too expensive”) — the copilot reacts to the customer. Flip the toggle to
-                  log the <span className="text-neutral-300">closer’s</span> side.
+                  {direction === "outbound" ? (
+                    <>Preparing your opening line — you called <span className="text-neutral-300">{lead.customer.name}</span> about their order. As the customer replies, the copilot adapts each suggestion.</>
+                  ) : (
+                    <><span className="text-neutral-300">{lead.customer.name}</span> called in — preparing your greeting. The copilot reacts to each customer line as it comes.</>
+                  )}{" "}
+                  Flip the <span className="text-neutral-300">Speaking</span> toggle to log each side.
                 </div>
               )}
 

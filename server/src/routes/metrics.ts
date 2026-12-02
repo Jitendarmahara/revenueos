@@ -25,7 +25,7 @@ metricsRouter.get("/", async (_req, res) => {
     : null;
 
   const inProgress = openLeads.filter((l) => l.status === "in_call").length;
-  const inQueue = openLeads.filter((l) => l.status === "queued").length;
+  const inQueue = openLeads.filter((l) => l.status === "queued" || l.status === "callback").length;
   const pipeline = openLeads.reduce((s, l) => s + l.order.total, 0);
 
   const names = new Map(closers.map((c) => [c.id, c.name]));

@@ -40,31 +40,50 @@ Give 4-6 objections covering the likeliest concerns for a ${input.type} call. Ke
   return { system, user };
 }
 
-// Live nudge: short, fast model, answers the latest customer line.
+// Live nudge: short, fast model. Aware of who placed the call (direction).
 export function nudgeMessages(args: {
+  mode: "opening" | "reply";
+  direction: "outbound" | "inbound";
   customerName: string;
   type: LeadType;
+  orderStatus: string;
+  orderTotal: number;
+  items: { title: string; qty: number; price: number }[];
   playbook: { trigger: string; rebuttal: string }[];
   upsell: string;
   recentTranscript: string;
-  lastCustomer: string;
+  lastCustomer?: string;
 }) {
+  const itemLabel = args.items.map((i) => `${i.qty}x ${i.title}`).join(", ");
+  const orderLabel = `${itemLabel} (${money(args.orderTotal)}, ${args.orderStatus.replace("_", " ")})`;
+
+  const context =
+    args.direction === "outbound"
+      ? `This is an OUTBOUND call: the CLOSER dialed the customer. The customer did NOT call in and is NOT already asking to buy — never imply they reached out or are "interested today". The closer drives the call: reconnect warmly, bridge to the reason for calling — their order (${orderLabel}) — surface the real blocker, and move toward completing it.`
+      : `This is an INBOUND call: the CUSTOMER called in. Help the closer find out what they want, then guide them toward their order (${orderLabel}).`;
+
   const system =
     "You are a live sales copilot whispering to a human closer mid-call. " +
-    "Output ONE short line (max 20 words) the closer should say RIGHT NOW, answering the " +
-    "customer's LAST message specifically. Hard rules: " +
-    "respond to exactly what they just said and echo their own words/specifics; " +
-    "be natural and spoken; no preamble, no quotes, no labels, no 'you could say'. " +
-    `This is a ${args.type} call with ${args.customerName}.` +
+    "Output ONE short line (max 22 words) the closer should say RIGHT NOW. " +
+    "Be natural and spoken; no preamble, no quotes, no labels, no 'you could say'. " +
+    `This is a ${args.type} call with ${args.customerName}. ` +
+    context +
     (args.upsell ? ` If it fits naturally, you may steer toward: ${args.upsell}.` : "") +
-    "\n\nThese proven rebuttals are tone/reference only — ADAPT them to this exact moment, " +
-    "never paste one verbatim:\n" +
+    "\n\nProven rebuttals (tone/reference only — ADAPT, never paste verbatim):\n" +
     args.playbook.map((p) => `- ${p.trigger}: ${p.rebuttal}`).join("\n");
 
-  const user =
-    `Conversation so far:\n${args.recentTranscript}\n\n` +
-    `The customer just said: "${args.lastCustomer}"\n\n` +
-    `The closer's next line, answering that specific point:`;
+  let user: string;
+  if (args.mode === "opening") {
+    user =
+      args.direction === "outbound"
+        ? `The customer just picked up. Give the closer's OPENING line: a warm, natural reconnect that greets ${args.customerName} by name and goes straight to the reason for the call — their ${args.orderStatus.replace("_", " ")} order. Do NOT ask "what made you interested" — they did not call you. Do NOT introduce yourself or add the closer's own name, and never use a bracketed placeholder.`
+        : `${args.customerName} just called in. Give the closer's OPENING line: a warm greeting that invites them to say why they're calling. Do NOT introduce yourself or add the closer's own name, and never use a bracketed placeholder.`;
+  } else {
+    user =
+      `Conversation so far:\n${args.recentTranscript}\n\n` +
+      `The customer just said: "${args.lastCustomer}"\n\n` +
+      `The closer's next line, answering that specific point (stay consistent with who called):`;
+  }
   return { system, user };
 }
 
