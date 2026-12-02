@@ -115,6 +115,7 @@ export type CallHistoryRow = {
   type: Lead["type"];
   orderTotal: number;
   outcome: "won" | "lost" | "callback";
+  reviewStatus: string;
   qaScore: number | null;
   summary: string | null;
   coachingNote: string | null;

@@ -241,13 +241,19 @@ export default function App() {
                           {c.endedAt && <span> · {ago(c.endedAt)}</span>}
                         </div>
                       </div>
-                      {c.qaScore != null && (
+                      {c.qaScore != null ? (
                         <div className="shrink-0 text-right">
                           <div className={`text-lg font-semibold tabular-nums ${scoreColor(c.qaScore)}`}>
                             {c.qaScore}
                           </div>
                           <div className="text-[10px] uppercase text-neutral-600">QA</div>
                         </div>
+                      ) : (
+                        c.reviewStatus !== "done" && (
+                          <div className="shrink-0 text-right">
+                            <div className="animate-pulse text-xs text-neutral-500">scoring…</div>
+                          </div>
+                        )
                       )}
                       <span className="shrink-0 text-neutral-600">{expanded === c.leadId ? "▲" : "▼"}</span>
                     </button>
@@ -259,7 +265,9 @@ export default function App() {
                             What happened
                           </div>
                           <p className="text-sm leading-relaxed text-neutral-300">
-                            {c.summary || "No summary."}
+                            {c.reviewStatus !== "done" && !c.summary
+                              ? "Scoring the call…"
+                              : c.summary || "No summary."}
                           </p>
                         </div>
                         <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3">
@@ -276,7 +284,9 @@ export default function App() {
                               ))}
                             </ul>
                           ) : (
-                            <p className="text-sm text-amber-100/90">—</p>
+                            <p className="text-sm text-amber-100/90">
+                              {c.reviewStatus !== "done" ? "Scoring…" : "—"}
+                            </p>
                           )}
                         </div>
                       </div>

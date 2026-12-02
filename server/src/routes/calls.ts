@@ -89,6 +89,7 @@ callsRouter.get("/history", async (_req, res) => {
       type: c.lead?.type ?? "—",
       orderTotal: c.lead?.order.total ?? 0,
       outcome: c.outcome,
+      reviewStatus: c.reviewStatus,
       qaScore: c.qaScore,
       summary: c.summary,
       coachingNote: c.coachingNote,

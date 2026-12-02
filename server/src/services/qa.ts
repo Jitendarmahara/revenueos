@@ -65,8 +65,10 @@ export async function runQa(leadId: string, orderTotal?: number): Promise<QaResu
   if (!alreadyWon) {
     const status = outcome === "won" ? "won" : outcome === "callback" ? "callback" : "lost";
     await prisma.lead.update({ where: { id: lead.id }, data: { status } });
-    emit("call.update", { leadId: lead.id, status });
   }
+  // Always notify the dashboard the review is done — even for an already-won deal,
+  // so the summary/coaching/score show up without a manual refresh.
+  emit("call.update", { leadId: lead.id, reviewStatus: "done", outcome });
 
   return { outcome, qaScore, summary, coachingNote };
 }
