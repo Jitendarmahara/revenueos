@@ -39,6 +39,8 @@ export default function CallRoom({
   const [interim, setInterim] = useState("");
   const [instant, setInstant] = useState<Instant | null>(null);
   const [refine, setRefine] = useState<Refine | null>(null);
+  // The copilot deliberately has nothing to add (call wrapping up / customer satisfied).
+  const [quiet, setQuiet] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [draft, setDraft] = useState("");
   // Who the mic + text box are attributed to (one mic can't separate voices).
@@ -158,6 +160,7 @@ export default function CallRoom({
       const m = JSON.parse(e.data);
       if (m.type === "nudge") setInstant({ trigger: m.trigger, text: m.text });
       else if (m.type === "nudge_start") {
+        setQuiet(false);
         setInstant(null);
         setRefine({ text: "", streaming: true });
       }
@@ -165,6 +168,11 @@ export default function CallRoom({
         setRefine((r) => ({ text: (r?.text ?? "") + m.text, streaming: true }));
       else if (m.type === "nudge_done")
         setRefine({ text: m.text, streaming: false });
+      else if (m.type === "nudge_none") {
+        setInstant(null);
+        setRefine(null);
+        setQuiet(true);
+      }
       else if (m.type === "ended") {
         try {
           wsRef.current?.close();
@@ -179,6 +187,7 @@ export default function CallRoom({
     setLines([]);
     setInstant(null);
     setRefine(null);
+    setQuiet(false);
     // reset close/QA state for a fresh call
     setPayLink(null);
     setPaid(null);
@@ -311,7 +320,13 @@ export default function CallRoom({
                 Copilot — say this
               </div>
 
-              {!instant && !refine && (
+              {!instant && !refine && quiet && (
+                <div className="rounded-xl border border-dashed border-emerald-700/40 bg-emerald-500/[0.04] p-6 text-center text-sm text-emerald-300/80">
+                  ✓ You're on track — nothing to prompt right now. The copilot stays quiet until it has something worth saying.
+                </div>
+              )}
+
+              {!instant && !refine && !quiet && (
                 <div className="rounded-xl border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-500">
                   {direction === "outbound" ? (
                     <>Preparing your opening line — you called <span className="text-neutral-300">{lead.customer.name}</span> about their order. As the customer replies, the copilot adapts each suggestion.</>

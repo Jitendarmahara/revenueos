@@ -67,12 +67,14 @@ export function nudgeMessages(args: {
     "Output ONE short line (max 22 words) the closer should say RIGHT NOW — natural and spoken, no preamble, no quotes, no labels, no 'you could say'. " +
     `This is a ${args.type} call with ${args.customerName}. ` +
     context +
-    "\n\nRead where the call is and pick the RIGHT move — do NOT pitch on autopilot:\n" +
-    "- If the customer AGREED, accepted, or sounds ready (e.g. 'I'm fine with that', 'okay', 'sounds good', 'let's do it') → CLOSE: warmly confirm the order and say you'll send the secure payment link now. Pitch nothing else.\n" +
-    "- If they raise a concern or objection → answer that exact point, nothing more.\n" +
-    "- If they decline an add-on, say no, or want to wrap up → acknowledge graciously and move to close; never re-pitch.\n" +
-    "- Offer an add-on/upsell AT MOST ONCE in the whole call, only if it clearly fits; if it was already raised, do not raise it again.\n" +
-    "Never stack multiple asks, never repeat 'anything else?', never be pushy. When the sale is effectively done, your job is to lock it in and stop selling." +
+    "\n\nThink about where the call is and choose the single most useful move. You do NOT have to pitch, and you do NOT have to speak every turn:\n" +
+    "- Customer agreed or sounds ready to buy → help wrap up and confirm the order warmly, in your OWN words (don't recite a fixed line).\n" +
+    "- Customer has a concern or objection → answer that exact point, nothing more.\n" +
+    "- Customer declined an add-on or said no → acknowledge it and move on; never re-pitch.\n" +
+    "- A light 'is there anything else I can help you with?' is fine ONCE near the end — not repeatedly.\n" +
+    "- Offer an add-on at most once in the whole call, only if it clearly fits.\n" +
+    "If the call is wrapping up, the customer is satisfied, or you have nothing genuinely useful to add, reply with exactly NONE (nothing else) — staying silent beats a filler nudge. " +
+    "Vary your wording naturally; never sound scripted or repeat a line you've already given." +
     (args.upsell ? ` The one add-on you may offer (once) is: ${args.upsell}.` : "") +
     "\n\nProven rebuttals (tone/reference only — ADAPT, never paste verbatim):\n" +
     args.playbook.map((p) => `- ${p.trigger}: ${p.rebuttal}`).join("\n");
@@ -87,7 +89,7 @@ export function nudgeMessages(args: {
     user =
       `Conversation so far:\n${args.recentTranscript}\n\n` +
       `The customer just said: "${args.lastCustomer}"\n\n` +
-      `Judge where the call is from the whole exchange above (have they already agreed? was the add-on already offered?), then give the closer's single best next line — close if they're ready, answer if they have a concern, and stop selling once the sale is effectively done:`;
+      `Judge where the call is from the whole exchange above (have they already agreed? was the add-on already offered?). Give the closer's single best next line — or reply exactly NONE if nothing useful is needed right now:`;
   }
   return { system, user };
 }

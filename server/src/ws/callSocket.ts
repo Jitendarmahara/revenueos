@@ -87,7 +87,10 @@ export function attachCallSocket(server: Server) {
 
     ws.on("close", persist);
 
-    // Streams one copilot line; falls back to a usable line if the model is slow or empty.
+    // Produces one copilot line. The model decides; it may answer NONE to stay silent
+    // (call wrapping up / nothing useful to add) — then we show no nudge at all. We
+    // buffer the reply before showing it, so the previous line stays until a real new
+    // one is ready and a NONE never flashes on screen.
     async function streamNudge(mode: "opening" | "reply", lastCustomer?: string) {
       const recent = transcript.slice(-6).map((t) => `${t.role}: ${t.text}`).join("\n");
       const { system, user } = nudgeMessages({
@@ -103,8 +106,6 @@ export function attachCallSocket(server: Server) {
         recentTranscript: recent,
         lastCustomer,
       });
-      const id = Math.random().toString(36).slice(2);
-      safeSend({ type: "nudge_start", id });
 
       let full = "";
       let settled = false;
@@ -113,12 +114,11 @@ export function attachCallSocket(server: Server) {
           system,
           messages: [{ role: "user", content: user }],
           model: MODELS.fast,
-          temperature: 0.6,
+          temperature: 0.7,
           maxTokens: 70,
         })) {
           if (settled) break;
           full += d;
-          safeSend({ type: "nudge_delta", id, text: d });
         }
       })();
       try {
@@ -127,15 +127,24 @@ export function attachCallSocket(server: Server) {
           new Promise((_, rej) => setTimeout(() => rej(new Error("nudge timeout")), 9000)),
         ]);
       } catch {
-        /* timeout or stream error -> use fallback below */
+        /* timeout or stream error -> handled below */
       }
       settled = true;
 
       // Drop any stray bracketed placeholder a model may emit (e.g. "[your name]").
       full = full.replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s{2,}/g, " ").replace(/\s+([,.!?;:—-])/g, "$1").trim();
-      if (!full) full = fallbackLine(mode);
+
+      // The model chose silence — show nothing (opening always needs a line, so fall back).
+      const isNone = full.toUpperCase().replace(/[^A-Z]/g, "") === "NONE" || !full;
+      if (isNone) {
+        if (mode === "opening") full = fallbackLine("opening");
+        else return safeSend({ type: "nudge_none" });
+      }
+
+      const id = Math.random().toString(36).slice(2);
+      safeSend({ type: "nudge_start", id });
       safeSend({ type: "nudge_done", id, text: full });
-      if (full.trim()) nudges.push({ source: "llm", text: full.trim(), ts: Date.now() });
+      nudges.push({ source: "llm", text: full, ts: Date.now() });
     }
 
     function fallbackLine(mode: "opening" | "reply"): string {
