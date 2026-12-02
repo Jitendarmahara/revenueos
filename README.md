@@ -63,7 +63,9 @@ cd server && npm test           # unit tests: transcript classification, correla
 (`internal`→closer, `external`→customer) → correlate to a lead by phone/email (matched/ambiguous/
 unmatched) → classify (reviewable / voicemail / empty / one-sided) → for reviewable calls run the rubric
 (5 fixed criteria, each with a transcript quote; overall is a deterministic weighted roll-up) → attribute
-to the closer → persist. Idempotent on the Aircall call id; retries transient fetch failures.
+to the closer → persist. Idempotent on the Aircall call id. Transient fetch failures are retried
+(per-request backoff, plus a retry pass over failed calls on each import); a call that still fails is
+marked `failed` and retried on the next import.
 
 ## Build phases
 1. ✅ Scaffold + schema + ranked queue

@@ -63,7 +63,7 @@ export async function processAircallCall(aircallId: number | string): Promise<Pr
 
   if (fetchFailed) {
     reviewStatus = "failed";
-    summary = "Transcript fetch failed — will retry.";
+    summary = "Transcript fetch failed — will retry on next import.";
   } else if (transcriptKind === "reviewable") {
     const review: CallReview = await reviewConversation({
       transcriptText: transcriptToText(normalized),

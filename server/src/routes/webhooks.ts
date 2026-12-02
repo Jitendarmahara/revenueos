@@ -7,6 +7,7 @@ import { processAircallCall } from "../services/aircall/processor.js";
 export const webhooksRouter = Router();
 
 // Trigger-only: read the call id from the event and re-fetch authoritative data.
+// Before wiring a real Aircall key, also verify the Aircall HMAC signature header.
 webhooksRouter.post("/aircall", async (req, res) => {
   const event = req.body ?? {};
 

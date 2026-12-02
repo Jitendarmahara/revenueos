@@ -23,6 +23,21 @@ aircallRouter.post("/import", async (_req, res) => {
       console.error(`[aircall] process ${c.id} failed:`, e?.message ?? e);
     }
   }
+
+  // Retry any call left in a transient failure state, once.
+  const failed = await prisma.call.findMany({
+    where: { source: "aircall", reviewStatus: "failed" },
+    select: { aircallCallId: true },
+  });
+  for (const f of failed) {
+    if (!f.aircallCallId) continue;
+    try {
+      await processAircallCall(f.aircallCallId);
+    } catch {
+      /* stays failed until the next import */
+    }
+  }
+
   emit("call.update", { importComplete: true });
 });
 
