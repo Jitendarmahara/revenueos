@@ -2,12 +2,22 @@ import { useEffect, useState, useCallback } from "react";
 import {
   getLeads,
   getMetrics,
+  getCallHistory,
+  getAircallCalls,
+  getTeam,
+  importAircall,
+  getConfig,
   fireEvent,
   API_BASE,
   type Lead,
   type Metrics,
+  type CallHistoryRow,
+  type AircallCallRow,
+  type TeamRow,
 } from "./lib/api";
 import CallRoom from "./CallRoom";
+import { AircallCalls, TeamTable } from "./AircallReview";
+import CallReviewDetail from "./CallReviewDetail";
 
 const TYPE_STYLE: Record<Lead["type"], { label: string; cls: string }> = {
   high_ticket: { label: "High Ticket", cls: "bg-fuchsia-500/15 text-fuchsia-300 ring-fuchsia-500/30" },
@@ -29,14 +39,47 @@ function ago(iso: string): string {
 export default function App() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [history, setHistory] = useState<CallHistoryRow[]>([]);
+  const [aircall, setAircall] = useState<AircallCallRow[]>([]);
+  const [team, setTeam] = useState<TeamRow[]>([]);
+  const [tab, setTab] = useState<"queue" | "completed" | "aircall" | "team">("queue");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [active, setActive] = useState<Lead | null>(null);
+  const [reviewDetail, setReviewDetail] = useState<AircallCallRow | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [sandbox, setSandbox] = useState(false);
+
+  useEffect(() => {
+    getConfig().then((c) => setSandbox(c.sandbox)).catch(() => {});
+  }, []);
 
   const refresh = useCallback(async () => {
-    const [l, m] = await Promise.all([getLeads(), getMetrics()]);
+    const [l, m, h, a, t] = await Promise.all([
+      getLeads(),
+      getMetrics(),
+      getCallHistory(),
+      getAircallCalls(),
+      getTeam(),
+    ]);
     setLeads(l);
     setMetrics(m);
+    setHistory(h);
+    setAircall(a);
+    setTeam(t);
+  }, []);
+
+  const runImport = useCallback(async () => {
+    setImporting(true);
+    setTab("aircall");
+    try {
+      await importAircall();
+      // Results stream in via SSE (call.update). Stop the spinner once calls land.
+      setTimeout(() => setImporting(false), 2500);
+    } catch {
+      setImporting(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -57,7 +100,12 @@ export default function App() {
 
   const maxScore = Math.max(1, ...leads.map((l) => l.score));
 
-  if (active) return <CallRoom lead={active} onBack={() => setActive(null)} />;
+  if (active) return <CallRoom lead={active} sandbox={sandbox} onBack={() => setActive(null)} />;
+  if (reviewDetail) {
+    // Keep the open page in sync with the latest import (same call id).
+    const fresh = aircall.find((c) => c.aircallCallId === reviewDetail.aircallCallId) ?? reviewDetail;
+    return <CallReviewDetail call={fresh} onBack={() => setReviewDetail(null)} />;
+  }
 
   return (
     <div className="min-h-screen px-5 py-8 sm:px-8">
@@ -77,18 +125,27 @@ export default function App() {
               {live ? "Live" : "Offline"}
             </span>
             <button
-              onClick={() => fireEvent()}
-              className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-400 active:scale-95"
+              onClick={runImport}
+              disabled={importing}
+              className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20 active:scale-95 disabled:opacity-60"
             >
-              + Fire store event
+              {importing ? "Importing…" : "⇊ Import from Aircall"}
             </button>
+            {!sandbox && (
+              <button
+                onClick={() => fireEvent()}
+                className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-400 active:scale-95"
+              >
+                + Fire store event
+              </button>
+            )}
           </div>
         </header>
 
         {/* Live KPI row */}
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat
-            label="Revenue recovered today"
+            label="Revenue recovered"
             value={money(metrics?.revenueToday ?? 0)}
             accent
           />
@@ -97,7 +154,7 @@ export default function App() {
             value={String(metrics?.inProgress ?? 0)}
             pulse={(metrics?.inProgress ?? 0) > 0}
           />
-          <Stat label="Deals won today" value={String(metrics?.wonToday ?? 0)} />
+          <Stat label="Deals won" value={String(metrics?.wonToday ?? 0)} />
           <Stat
             label="Leads in queue"
             value={String(metrics?.inQueue ?? leads.length)}
@@ -106,14 +163,139 @@ export default function App() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
-          {/* Queue */}
+          {/* Queue / Completed */}
           <div className="lg:col-span-2">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
-                Call queue
-              </h2>
-              <span className="text-xs text-neutral-600">ranked by lead score</span>
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex gap-1 rounded-lg border border-neutral-800 bg-neutral-900/50 p-1 text-xs font-medium">
+                <button
+                  onClick={() => setTab("queue")}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    tab === "queue" ? "bg-neutral-800 text-white" : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  Call queue{leads.length ? ` · ${leads.length}` : ""}
+                </button>
+                <button
+                  onClick={() => setTab("completed")}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    tab === "completed" ? "bg-neutral-800 text-white" : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  Completed{history.length ? ` · ${history.length}` : ""}
+                </button>
+                <button
+                  onClick={() => setTab("aircall")}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    tab === "aircall" ? "bg-neutral-800 text-white" : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  Call reviews{aircall.length ? ` · ${aircall.length}` : ""}
+                </button>
+                <button
+                  onClick={() => setTab("team")}
+                  className={`rounded-md px-3 py-1.5 transition ${
+                    tab === "team" ? "bg-neutral-800 text-white" : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  Team{team.length ? ` · ${team.length}` : ""}
+                </button>
+              </div>
+              <span className="text-xs text-neutral-600">
+                {tab === "queue"
+                  ? "ranked by lead score"
+                  : tab === "team"
+                    ? "per-closer, computed live"
+                    : tab === "aircall"
+                      ? "live · recording · Aircall — same rubric"
+                      : "most recent first"}
+              </span>
             </div>
+
+            {tab === "completed" && (
+              <ul className="space-y-2">
+                {history.map((c) => (
+                  <li
+                    key={c.leadId}
+                    className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
+                  >
+                    <button
+                      onClick={() => setExpanded(expanded === c.leadId ? null : c.leadId)}
+                      className="flex w-full items-center gap-4 text-left"
+                    >
+                      <OutcomePill outcome={c.outcome} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium">{c.customer}</span>
+                          <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${TYPE_STYLE[c.type].cls}`}>
+                            {TYPE_STYLE[c.type].label}
+                          </span>
+                          {c.fromRecording && (
+                            <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
+                              recording
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-neutral-500">
+                          {money(c.orderTotal)}
+                          {c.revenue > 0 && <span className="text-emerald-400"> · +{money(c.revenue)} recovered</span>}
+                          {c.endedAt && <span> · {ago(c.endedAt)}</span>}
+                        </div>
+                      </div>
+                      {c.qaScore != null && (
+                        <div className="shrink-0 text-right">
+                          <div className={`text-lg font-semibold tabular-nums ${scoreColor(c.qaScore)}`}>
+                            {c.qaScore}
+                          </div>
+                          <div className="text-[10px] uppercase text-neutral-600">QA</div>
+                        </div>
+                      )}
+                      <span className="shrink-0 text-neutral-600">{expanded === c.leadId ? "▲" : "▼"}</span>
+                    </button>
+
+                    {expanded === c.leadId && (
+                      <div className="mt-4 grid gap-4 border-t border-neutral-800 pt-4 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                            What happened
+                          </div>
+                          <p className="text-sm leading-relaxed text-neutral-300">
+                            {c.summary || "No summary."}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3">
+                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300">
+                            Coaching
+                          </div>
+                          {c.coachingNote ? (
+                            <ul className="space-y-1.5 text-sm leading-relaxed text-amber-100/90">
+                              {c.coachingNote.split(" · ").map((point, i) => (
+                                <li key={i} className="flex gap-2">
+                                  <span className="mt-0.5 shrink-0 text-amber-400">•</span>
+                                  <span>{point}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-sm text-amber-100/90">—</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+                {history.length === 0 && (
+                  <li className="rounded-xl border border-dashed border-neutral-800 p-6 text-center text-sm text-neutral-500">
+                    No completed calls yet. Finish or analyze a call to see it here.
+                  </li>
+                )}
+              </ul>
+            )}
+
+            {tab === "aircall" && <AircallCalls calls={aircall} onOpen={setReviewDetail} />}
+
+            {tab === "team" && <TeamTable team={team} />}
+
+            {tab === "queue" && (
             <ul className="space-y-2">
               {leads.map((l, i) => {
                 const t = TYPE_STYLE[l.type];
@@ -178,6 +360,7 @@ export default function App() {
                 </li>
               )}
             </ul>
+            )}
           </div>
 
           {/* Sidebar: leaderboard + recent closes */}
@@ -233,6 +416,26 @@ export default function App() {
       </div>
     </div>
   );
+}
+
+function OutcomePill({ outcome }: { outcome: "won" | "lost" | "callback" }) {
+  const s = {
+    won: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    lost: "border-red-500/40 bg-red-500/15 text-red-300",
+    callback: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  }[outcome];
+  const label = { won: "✓ Won", lost: "✕ Lost", callback: "↻ Callback" }[outcome];
+  return (
+    <span className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold uppercase ${s}`}>
+      {label}
+    </span>
+  );
+}
+
+function scoreColor(n: number): string {
+  if (n >= 80) return "text-emerald-300";
+  if (n >= 60) return "text-amber-300";
+  return "text-red-300";
 }
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {

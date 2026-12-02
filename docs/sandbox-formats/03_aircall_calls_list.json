@@ -1,0 +1,436 @@
+{
+  "meta": {
+    "count": 7,
+    "total": 7,
+    "current_page": 1,
+    "per_page": 20,
+    "next_page_link": null,
+    "previous_page_link": null
+  },
+  "calls": [
+    {
+      "id": 900000007,
+      "sid": "CAtest900000007",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000007",
+      "direction": "inbound",
+      "status": "done",
+      "missed_call_reason": "agents_did_not_answer",
+      "started_at": 1796151527,
+      "answered_at": null,
+      "ended_at": 1796151562,
+      "duration": 35,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 305-555-0109",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": null,
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900310,
+        "first_name": "Jack",
+        "last_name": "Nullman",
+        "phone_numbers": [
+          {
+            "value": "+13055550109"
+          }
+        ],
+        "emails": [
+          {
+            "value": "jack.nullman@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000005,
+      "sid": "CAtest900000005",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000005",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796214537,
+      "answered_at": 1796214544,
+      "ended_at": 1796214562,
+      "duration": 25,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 206-555-0106",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900101,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900101",
+        "name": "Sam Sandbox",
+        "email": "sam.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900307,
+        "first_name": "Grace",
+        "last_name": "Examplar",
+        "phone_numbers": [
+          {
+            "value": "+12065550106"
+          }
+        ],
+        "emails": [
+          {
+            "value": "grace.examplar@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000004,
+      "sid": "CAtest900000004",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000004",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796221119,
+      "answered_at": 1796221130,
+      "ended_at": 1796221162,
+      "duration": 43,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 404-555-0104",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900102,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900102",
+        "name": "Riley Sandbox",
+        "email": "riley.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900305,
+        "first_name": "Erin",
+        "last_name": "Fakerly",
+        "phone_numbers": [
+          {
+            "value": "+14045550104"
+          }
+        ],
+        "emails": [
+          {
+            "value": "erin.fakerly@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000006,
+      "sid": "CAtest900000006",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000006",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796221734,
+      "answered_at": null,
+      "ended_at": 1796221762,
+      "duration": 28,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 415-555-0103",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900102,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900102",
+        "name": "Riley Sandbox",
+        "email": "riley.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900304,
+        "first_name": "Dan",
+        "last_name": "Placeholder",
+        "phone_numbers": [
+          {
+            "value": "+14155550103"
+          }
+        ],
+        "emails": [
+          {
+            "value": "dan.placeholder@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000003,
+      "sid": "CAtest900000003",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000003",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796222619,
+      "answered_at": 1796222624,
+      "ended_at": 1796222662,
+      "duration": 43,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 303-555-0102",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900101,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900101",
+        "name": "Sam Sandbox",
+        "email": "sam.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900303,
+        "first_name": "Carol",
+        "last_name": "Mockley",
+        "phone_numbers": [
+          {
+            "value": "+13035550102"
+          }
+        ],
+        "emails": [
+          {
+            "value": "carol.mockley@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000002,
+      "sid": "CAtest900000002",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000002",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796223272,
+      "answered_at": 1796223281,
+      "ended_at": 1796223322,
+      "duration": 50,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 312-555-0101",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900102,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900102",
+        "name": "Riley Sandbox",
+        "email": "riley.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900302,
+        "first_name": "Bob",
+        "last_name": "Sampleson",
+        "phone_numbers": [
+          {
+            "value": "+13125550101"
+          }
+        ],
+        "emails": [
+          {
+            "value": "bob.sampleson@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    },
+    {
+      "id": 900000001,
+      "sid": "CAtest900000001",
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000001",
+      "direction": "outbound",
+      "status": "done",
+      "missed_call_reason": null,
+      "started_at": 1796223443,
+      "answered_at": 1796223449,
+      "ended_at": 1796223502,
+      "duration": 59,
+      "recording": null,
+      "recording_short_url": null,
+      "voicemail": null,
+      "voicemail_short_url": null,
+      "asset": null,
+      "raw_digits": "+1 212-555-0100",
+      "archived": false,
+      "cost": "0.0",
+      "number": {
+        "id": 900201,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+        "name": "Demo Store 01",
+        "digits": "+1 202-555-0190",
+        "country": "US",
+        "time_zone": "America/New_York",
+        "is_ivr": false,
+        "available": true
+      },
+      "user": {
+        "id": 900101,
+        "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/users/900101",
+        "name": "Sam Sandbox",
+        "email": "sam.sandbox@example.com",
+        "available": true,
+        "availability_status": "available",
+        "time_zone": "America/New_York",
+        "language": "en-US",
+        "created_at": "2026-01-05T14:00:00.000Z"
+      },
+      "assigned_to": null,
+      "transferred_by": null,
+      "transferred_to": null,
+      "teams": [],
+      "contact": {
+        "id": 900301,
+        "first_name": "Alice",
+        "last_name": "Testerton",
+        "phone_numbers": [
+          {
+            "value": "+12125550100"
+          }
+        ],
+        "emails": [
+          {
+            "value": "alice.testerton@example.com"
+          }
+        ]
+      },
+      "tags": [],
+      "comments": []
+    }
+  ]
+}

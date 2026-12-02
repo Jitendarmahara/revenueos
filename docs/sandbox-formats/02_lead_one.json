@@ -1,0 +1,39 @@
+{
+  "is_test": true,
+  "data": {
+    "id": "lead_test_001",
+    "is_test": true,
+    "event_id": "evt_test_001",
+    "event_type": "abandoned_cart",
+    "created_at": "2026-12-02T14:55:21.545Z",
+    "store": "Demo Store",
+    "customer": {
+      "first_name": "Alice",
+      "last_name": "Testerton",
+      "email": "alice.testerton@example.com",
+      "phone": "+12125550100",
+      "city": "New York",
+      "state": "NY",
+      "zip": "10001",
+      "country": "US",
+      "timezone": "America/New_York",
+      "past_orders": 0,
+      "past_spend_cents": 0
+    },
+    "order": {
+      "id": "TEST-1001",
+      "status": "abandoned",
+      "currency": "USD",
+      "total_cents": 9800,
+      "items": [
+        {
+          "name": "Demo Vitamin Pack",
+          "quantity": 2,
+          "unit_price_cents": 4900
+        }
+      ],
+      "decline_reason": null,
+      "checkout_url": "https://example.com/checkout/TEST-1001"
+    }
+  }
+}

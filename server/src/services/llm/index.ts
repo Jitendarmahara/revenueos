@@ -14,7 +14,7 @@ export interface CompleteOpts {
   json?: boolean; // ask for a JSON object response
 }
 
-// Provider-agnostic interface. Swap DeepSeek for Claude/OpenAI here, one line.
+// Provider-agnostic interface. Swap DeepSeek for another provider here, one line.
 export interface LLM {
   complete(opts: CompleteOpts): Promise<string>;
   stream(opts: CompleteOpts): AsyncIterable<string>;

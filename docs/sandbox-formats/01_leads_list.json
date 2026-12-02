@@ -1,0 +1,440 @@
+{
+  "is_test": true,
+  "total": 12,
+  "limit": 50,
+  "offset": 0,
+  "data": [
+    {
+      "id": "lead_test_001",
+      "is_test": true,
+      "event_id": "evt_test_001",
+      "event_type": "abandoned_cart",
+      "created_at": "2026-12-02T14:55:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Alice",
+        "last_name": "Testerton",
+        "email": "alice.testerton@example.com",
+        "phone": "+12125550100",
+        "city": "New York",
+        "state": "NY",
+        "zip": "10001",
+        "country": "US",
+        "timezone": "America/New_York",
+        "past_orders": 0,
+        "past_spend_cents": 0
+      },
+      "order": {
+        "id": "TEST-1001",
+        "status": "abandoned",
+        "currency": "USD",
+        "total_cents": 9800,
+        "items": [
+          {
+            "name": "Demo Vitamin Pack",
+            "quantity": 2,
+            "unit_price_cents": 4900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": "https://example.com/checkout/TEST-1001"
+      }
+    },
+    {
+      "id": "lead_test_002",
+      "is_test": true,
+      "event_id": "evt_test_002",
+      "event_type": "payment_failed",
+      "created_at": "2026-12-02T14:50:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Bob",
+        "last_name": "Sampleson",
+        "email": "bob.sampleson@example.com",
+        "phone": "+13125550101",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60601",
+        "country": "US",
+        "timezone": "America/Chicago",
+        "past_orders": 1,
+        "past_spend_cents": 9900
+      },
+      "order": {
+        "id": "TEST-1002",
+        "status": "declined",
+        "currency": "USD",
+        "total_cents": 19900,
+        "items": [
+          {
+            "name": "Demo Collector Coin",
+            "quantity": 1,
+            "unit_price_cents": 19900
+          }
+        ],
+        "decline_reason": "insufficient_funds",
+        "checkout_url": "https://example.com/checkout/TEST-1002"
+      }
+    },
+    {
+      "id": "lead_test_003",
+      "is_test": true,
+      "event_id": "evt_test_003",
+      "event_type": "order_completed",
+      "created_at": "2026-12-02T14:37:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Carol",
+        "last_name": "Mockley",
+        "email": "carol.mockley@example.com",
+        "phone": "+13035550102",
+        "city": "Denver",
+        "state": "CO",
+        "zip": "80202",
+        "country": "US",
+        "timezone": "America/Denver",
+        "past_orders": 2,
+        "past_spend_cents": 23400
+      },
+      "order": {
+        "id": "TEST-1003",
+        "status": "complete",
+        "currency": "USD",
+        "total_cents": 11700,
+        "items": [
+          {
+            "name": "Demo Sleep Drops",
+            "quantity": 3,
+            "unit_price_cents": 3900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": null
+      }
+    },
+    {
+      "id": "lead_test_004",
+      "is_test": true,
+      "event_id": "evt_test_004",
+      "event_type": "abandoned_cart",
+      "created_at": "2026-12-02T14:24:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Dan",
+        "last_name": "Placeholder",
+        "email": "dan.placeholder@example.com",
+        "phone": "+14155550103",
+        "city": "San Francisco",
+        "state": "CA",
+        "zip": "94103",
+        "country": "US",
+        "timezone": "America/Los_Angeles",
+        "past_orders": 4,
+        "past_spend_cents": 358200
+      },
+      "order": {
+        "id": "TEST-1004",
+        "status": "abandoned",
+        "currency": "USD",
+        "total_cents": 199000,
+        "items": [
+          {
+            "name": "Demo Collector Coin",
+            "quantity": 10,
+            "unit_price_cents": 19900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": "https://example.com/checkout/TEST-1004"
+      }
+    },
+    {
+      "id": "lead_test_005",
+      "is_test": true,
+      "event_id": "evt_test_005",
+      "event_type": "payment_failed",
+      "created_at": "2026-12-02T14:01:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Erin",
+        "last_name": "Fakerly",
+        "email": "erin.fakerly@example.com",
+        "phone": "+14045550104",
+        "city": "Atlanta",
+        "state": "GA",
+        "zip": "30303",
+        "country": "US",
+        "timezone": "America/New_York",
+        "past_orders": 0,
+        "past_spend_cents": 0
+      },
+      "order": {
+        "id": "TEST-1005",
+        "status": "declined",
+        "currency": "USD",
+        "total_cents": 4900,
+        "items": [
+          {
+            "name": "Demo Vitamin Pack",
+            "quantity": 1,
+            "unit_price_cents": 4900
+          }
+        ],
+        "decline_reason": "card_expired",
+        "checkout_url": "https://example.com/checkout/TEST-1005"
+      }
+    },
+    {
+      "id": "lead_test_006",
+      "is_test": true,
+      "event_id": "evt_test_006",
+      "event_type": "order_completed",
+      "created_at": "2026-12-02T13:24:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Frank",
+        "last_name": "Dummyfield",
+        "email": "frank.dummyfield@example.com",
+        "phone": "+17135550105",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77002",
+        "country": "US",
+        "timezone": "America/Chicago",
+        "past_orders": 6,
+        "past_spend_cents": 597000
+      },
+      "order": {
+        "id": "TEST-1006",
+        "status": "complete",
+        "currency": "USD",
+        "total_cents": 99500,
+        "items": [
+          {
+            "name": "Demo Collector Coin",
+            "quantity": 5,
+            "unit_price_cents": 19900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": null
+      }
+    },
+    {
+      "id": "lead_test_007",
+      "is_test": true,
+      "event_id": "evt_test_007",
+      "event_type": "abandoned_cart",
+      "created_at": "2026-12-02T11:59:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Grace",
+        "last_name": "Examplar",
+        "email": "grace.examplar@example.com",
+        "phone": "+12065550106",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98101",
+        "country": "US",
+        "timezone": "America/Los_Angeles",
+        "past_orders": 1,
+        "past_spend_cents": 3900
+      },
+      "order": {
+        "id": "TEST-1007",
+        "status": "abandoned",
+        "currency": "USD",
+        "total_cents": 3900,
+        "items": [
+          {
+            "name": "Demo Sleep Drops",
+            "quantity": 1,
+            "unit_price_cents": 3900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": "https://example.com/checkout/TEST-1007"
+      }
+    },
+    {
+      "id": "lead_test_008",
+      "is_test": true,
+      "event_id": "evt_test_008",
+      "event_type": "payment_failed",
+      "created_at": "2026-12-02T09:39:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Henry",
+        "last_name": "Stubbs",
+        "email": "henry.stubbs@example.com",
+        "phone": "+16175550107",
+        "city": "Boston",
+        "state": "MA",
+        "zip": "02108",
+        "country": "US",
+        "timezone": "America/New_York",
+        "past_orders": 2,
+        "past_spend_cents": 39800
+      },
+      "order": {
+        "id": "TEST-1008",
+        "status": "declined",
+        "currency": "USD",
+        "total_cents": 59700,
+        "items": [
+          {
+            "name": "Demo Collector Coin",
+            "quantity": 3,
+            "unit_price_cents": 19900
+          }
+        ],
+        "decline_reason": "do_not_honor",
+        "checkout_url": "https://example.com/checkout/TEST-1008"
+      }
+    },
+    {
+      "id": "lead_test_009",
+      "is_test": true,
+      "event_id": "evt_test_009",
+      "event_type": "order_completed",
+      "created_at": "2026-12-02T03:19:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Ivy",
+        "last_name": "Testwood",
+        "email": "ivy.testwood@example.com",
+        "phone": "+16025550108",
+        "city": "Phoenix",
+        "state": "AZ",
+        "zip": "85004",
+        "country": "US",
+        "timezone": "America/Phoenix",
+        "past_orders": 1,
+        "past_spend_cents": 29400
+      },
+      "order": {
+        "id": "TEST-1009",
+        "status": "complete",
+        "currency": "USD",
+        "total_cents": 29400,
+        "items": [
+          {
+            "name": "Demo Vitamin Pack",
+            "quantity": 6,
+            "unit_price_cents": 4900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": null
+      }
+    },
+    {
+      "id": "lead_test_010",
+      "is_test": true,
+      "event_id": "evt_test_010",
+      "event_type": "abandoned_cart",
+      "created_at": "2026-12-01T13:59:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Jack",
+        "last_name": "Nullman",
+        "email": "jack.nullman@example.com",
+        "phone": "+13055550109",
+        "city": "Miami",
+        "state": "FL",
+        "zip": "33130",
+        "country": "US",
+        "timezone": "America/New_York",
+        "past_orders": 0,
+        "past_spend_cents": 0
+      },
+      "order": {
+        "id": "TEST-1010",
+        "status": "abandoned",
+        "currency": "USD",
+        "total_cents": 19600,
+        "items": [
+          {
+            "name": "Demo Vitamin Pack",
+            "quantity": 4,
+            "unit_price_cents": 4900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": "https://example.com/checkout/TEST-1010"
+      }
+    },
+    {
+      "id": "lead_test_011",
+      "is_test": true,
+      "event_id": "evt_test_011",
+      "event_type": "payment_failed",
+      "created_at": "2026-11-30T14:39:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Karen",
+        "last_name": "Devlin-Test",
+        "email": "karen.devlintest@example.com",
+        "phone": "+17025550110",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89101",
+        "country": "US",
+        "timezone": "America/Los_Angeles",
+        "past_orders": 0,
+        "past_spend_cents": 0
+      },
+      "order": {
+        "id": "TEST-1011",
+        "status": "declined",
+        "currency": "USD",
+        "total_cents": 7800,
+        "items": [
+          {
+            "name": "Demo Sleep Drops",
+            "quantity": 2,
+            "unit_price_cents": 3900
+          }
+        ],
+        "decline_reason": "suspected_fraud",
+        "checkout_url": "https://example.com/checkout/TEST-1011"
+      }
+    },
+    {
+      "id": "lead_test_012",
+      "is_test": true,
+      "event_id": "evt_test_012",
+      "event_type": "order_completed",
+      "created_at": "2026-11-29T15:19:21.044Z",
+      "store": "Demo Store",
+      "customer": {
+        "first_name": "Leo",
+        "last_name": "Sandbox",
+        "email": "leo.sandbox@example.com",
+        "phone": "+16155550111",
+        "city": "Nashville",
+        "state": "TN",
+        "zip": "37203",
+        "country": "US",
+        "timezone": "America/Chicago",
+        "past_orders": 0,
+        "past_spend_cents": 0
+      },
+      "order": {
+        "id": "TEST-1012",
+        "status": "complete",
+        "currency": "USD",
+        "total_cents": 19900,
+        "items": [
+          {
+            "name": "Demo Collector Coin",
+            "quantity": 1,
+            "unit_price_cents": 19900
+          }
+        ],
+        "decline_reason": null,
+        "checkout_url": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "transcription": {
+    "id": 900401,
+    "call_id": 900000001,
+    "call_created_at": "2026-12-02T14:57:24.000Z",
+    "type": "call",
+    "content": {
+      "language": "en-US",
+      "utterances": [
+        {
+          "start_time": 0.5,
+          "end_time": 6.5,
+          "text": "Hi, is this Alice? This is Sam calling from Demo Store, on a recorded line.",
+          "participant_type": "internal",
+          "user_id": 900101
+        },
+        {
+          "start_time": 7,
+          "end_time": 8.6,
+          "text": "Yes, this is Alice.",
+          "participant_type": "external",
+          "phone_number": "+12125550100"
+        },
+        {
+          "start_time": 9.1,
+          "end_time": 17.1,
+          "text": "I saw you were getting two Demo Vitamin Packs and the order didn't finish. Did something get in the way?",
+          "participant_type": "internal",
+          "user_id": 900101
+        },
+        {
+          "start_time": 17.6,
+          "end_time": 21.6,
+          "text": "I wasn't sure about the shipping cost, so I stopped.",
+          "participant_type": "external",
+          "phone_number": "+12125550100"
+        },
+        {
+          "start_time": 22.1,
+          "end_time": 28.9,
+          "text": "That makes sense. Shipping is free on two packs, so your total stays at ninety eight dollars.",
+          "participant_type": "internal",
+          "user_id": 900101
+        },
+        {
+          "start_time": 29.4,
+          "end_time": 32.2,
+          "text": "Oh, okay. I thought it was extra.",
+          "participant_type": "external",
+          "phone_number": "+12125550100"
+        },
+        {
+          "start_time": 32.7,
+          "end_time": 41.1,
+          "text": "No, it's included. I can text you the same secure checkout link so you can finish it yourself. Would that help?",
+          "participant_type": "internal",
+          "user_id": 900101
+        },
+        {
+          "start_time": 41.6,
+          "end_time": 44.8,
+          "text": "Yes, please send it. I'll do it now.",
+          "participant_type": "external",
+          "phone_number": "+12125550100"
+        },
+        {
+          "start_time": 45.3,
+          "end_time": 51.7,
+          "text": "Sent. So that's two packs, ninety eight dollars, free shipping. Thanks, Alice, have a great day.",
+          "participant_type": "internal",
+          "user_id": 900101
+        }
+      ]
+    }
+  }
+}

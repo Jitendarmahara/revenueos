@@ -5,6 +5,7 @@ import { getLLM, MODELS } from "../services/llm/index.js";
 import { nudgeMessages } from "../services/prompts.js";
 import { matchPlaybook, type Objection } from "../services/nudge.js";
 import { emit } from "../services/events.js";
+import { ensureLiveCloser } from "../services/closers.js";
 import type { LeadType } from "../services/scoring.js";
 
 type Line = { role: "customer" | "closer"; text: string; ts: number };
@@ -20,7 +21,10 @@ export function attachCallSocket(server: Server) {
 
     const lead = await prisma.lead.findUnique({
       where: { id: leadId },
-      include: { order: { include: { customer: true } }, call: true },
+      include: {
+        order: { include: { customer: true } },
+        calls: { orderBy: { startedAt: "desc" }, take: 1 },
+      },
     });
     if (!lead) return ws.close();
 
@@ -31,9 +35,10 @@ export function attachCallSocket(server: Server) {
     const type = lead.type as LeadType;
 
     // Ensure a Call record and mark the lead in-call.
+    await ensureLiveCloser();
     const call =
-      lead.call ??
-      (await prisma.call.create({ data: { leadId, closerId: "demo-closer" } }));
+      lead.calls[0] ??
+      (await prisma.call.create({ data: { leadId, closerId: "demo-closer", source: "live" } }));
     await prisma.lead.update({ where: { id: leadId }, data: { status: "in_call" } });
     emit("call.update", { leadId, status: "in_call" });
 

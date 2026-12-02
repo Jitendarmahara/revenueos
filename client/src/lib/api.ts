@@ -68,6 +68,27 @@ export async function runQA(leadId: string): Promise<QAResult> {
   return r.json();
 }
 
+// Recording -> transcription -> QA (the Aircall post-call path). Runs on a sample
+// recording today; identical downstream once a real Aircall recording is provided.
+export type Utterance = { speaker: string; text: string; start: number; end: number };
+export type Transcription = { language: string; utterances: Utterance[] };
+export type AnalyzeResult = {
+  slug: string;
+  engine: string;
+  transcription: Transcription;
+  qa: QAResult;
+};
+
+export async function analyzeRecording(leadId: string, slug?: string): Promise<AnalyzeResult> {
+  const r = await fetch(`${API_BASE}/calls/${leadId}/analyze-recording`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(slug ? { slug } : {}),
+  });
+  if (!r.ok) throw new Error((await r.json()).error ?? "analyze failed");
+  return r.json();
+}
+
 // dashboard rollup
 export type LeaderRow = { name: string; revenueRecovered: number; callsHandled: number };
 export type CloseRow = { name: string; revenue: number; type: Lead["type"]; at: string | null };
@@ -84,5 +105,87 @@ export type Metrics = {
 
 export async function getMetrics(): Promise<Metrics> {
   const r = await fetch(`${API_BASE}/metrics`);
+  return r.json();
+}
+
+// Completed-calls history (outcome, score, summary, coaching, revenue).
+export type CallHistoryRow = {
+  leadId: string;
+  customer: string;
+  type: Lead["type"];
+  orderTotal: number;
+  outcome: "won" | "lost" | "callback";
+  qaScore: number | null;
+  summary: string | null;
+  coachingNote: string | null;
+  revenue: number;
+  fromRecording: boolean;
+  endedAt: string | null;
+};
+
+export async function getCallHistory(): Promise<CallHistoryRow[]> {
+  const r = await fetch(`${API_BASE}/calls/history`);
+  return r.json();
+}
+
+// ---- Aircall review pipeline ----
+export type ReviewCriterion = { name: string; score: number; evidence: string; feedback: string };
+export type CallReview = {
+  overallScore: number;
+  outcome: "won" | "lost" | "callback";
+  summary: string;
+  criteria: ReviewCriterion[];
+  strengths: string[];
+  improvements: string[];
+  coachingRecommendations: string[];
+};
+export type AircallCallRow = {
+  aircallCallId: string;
+  source: "aircall" | "live" | "recording" | string;
+  customer: string;
+  closer: string;
+  direction: string;
+  durationSec: number | null;
+  matchStatus: string | null;
+  transcriptKind: string | null;
+  reviewStatus: string;
+  outcome: "won" | "lost" | "callback" | null;
+  qaScore: number | null;
+  summary: string | null;
+  coachingNote: string | null;
+  review: CallReview | null;
+  transcript: { role: string; text: string; ts: number }[] | null;
+  endedAt: string | null;
+};
+export type TeamRow = {
+  name: string;
+  calls: number;
+  reviewed: number;
+  won: number;
+  lost: number;
+  callback: number;
+  avgQa: number | null;
+  winRate: number | null;
+};
+
+export async function getAircallCalls(): Promise<AircallCallRow[]> {
+  const r = await fetch(`${API_BASE}/aircall/calls`);
+  return r.json();
+}
+
+export async function getTeam(): Promise<TeamRow[]> {
+  const r = await fetch(`${API_BASE}/aircall/team`);
+  return r.json();
+}
+
+export async function importAircall(): Promise<{ started: number }> {
+  const r = await fetch(`${API_BASE}/aircall/import`, { method: "POST" });
+  if (!r.ok) throw new Error((await r.json()).error ?? "import failed");
+  return r.json();
+}
+
+export type Config = { sandbox: boolean };
+export async function getConfig(): Promise<Config> {
+  const r = await fetch(`${API_BASE}/config`);
   return r.json();
 }

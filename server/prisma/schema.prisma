@@ -1,25 +1,26 @@
-// SQLite locally for zero-setup dev. For prod: change provider to "postgresql"
-// and the String JSON fields below can become Json. That is the only change.
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
 model Customer {
-  id        String   @id @default(cuid())
-  name      String
-  email     String
-  phone     String
-  orders    Order[]
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  name       String
+  email      String
+  phone      String
+  pastOrders Int      @default(0) // prior purchases reported by the source (reorder vs upsell)
+  orders     Order[]
+  createdAt  DateTime @default(now())
 }
 
 model Order {
   id         String   @id @default(cuid())
+  externalId String?  @unique // id from the source system (ISFY leads endpoint / store) — idempotent ingest
+  source     String? // where it came from: isfy | shopify | ...
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id])
   items      String // JSON string: [{ title, qty, price }]
@@ -39,29 +40,59 @@ model Lead {
   assignedTo String?
   playbook   String? // JSON: [{ trigger, rebuttal }]  (pre-computed in prep)
   prep       String? // JSON: { summary, talkingTrack, upsell }
-  call       Call?
+  calls      Call[] // a lead can have several calls (live + Aircall, or repeat attempts)
   createdAt  DateTime @default(now())
 }
 
 model Call {
   id             String    @id @default(cuid())
-  leadId         String    @unique
-  lead           Lead      @relation(fields: [leadId], references: [id])
-  closerId       String
+  leadId         String? // null = call we couldn't correlate to a lead (kept, not dropped)
+  lead           Lead?     @relation(fields: [leadId], references: [id])
+  closerId       String // Closer.id for Aircall calls; "demo-closer" for the live demo
+  source         String    @default("live") // live | aircall — shown as a badge, same pipeline
+  aircallCallId  String?   @unique // Aircall call id — idempotency key (re-import updates, never dupes)
+  status         String? // Aircall call status (done, …)
+  direction      String    @default("outbound") // outbound | inbound
+  duration       Int? // seconds
+  matchStatus    String? // matched | ambiguous | unmatched
+  transcriptKind String? // reviewable | voicemail | empty | one_sided
+  reviewStatus   String    @default("done") // pending | done | failed | skipped
+  reviewJson     String? // full evidence-backed CallReview rubric (JSON)
   transcript     String    @default("[]") // JSON: [{ role, text, ts }]
   nudges         String    @default("[]") // JSON: [{ text, ts, source }]
   outcome        String? // won | lost | callback
   qaScore        Int?
   summary        String?
+  coachingNote   String?
   revenue        Int       @default(0)
   paymentLinkUrl String?
+  recordingKey   String? // S3/R2 object key — the *reference*, audio lives in object storage
   startedAt      DateTime  @default(now())
   endedAt        DateTime?
 }
 
 model Closer {
-  id               String @id @default(cuid())
+  id               String  @id @default(cuid())
+  externalId       String? @unique // Aircall user id — upserted dynamically from call.user
   name             String
-  revenueRecovered Int    @default(0)
-  callsHandled     Int    @default(0)
+  email            String?
+  revenueRecovered Int     @default(0)
+  callsHandled     Int     @default(0)
+}
+
+// Transactional outbox: written in the SAME transaction as the Order.
+// A background relay publishes pending rows to Kafka, then marks them sent —
+// so an event reaches the queue iff the order actually committed (no dual-write loss).
+model Outbox {
+  id          String    @id @default(cuid())
+  aggregate   String // "order"
+  aggregateId String
+  eventType   String // "order.created"
+  payload     String // JSON snapshot published to Kafka
+  status      String    @default("pending") // pending | sent
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  sentAt      DateTime?
+
+  @@index([status, createdAt])
 }

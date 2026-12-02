@@ -37,11 +37,15 @@ leadsRouter.get("/", async (_req, res) => {
 leadsRouter.get("/:id", async (req, res) => {
   const l = await prisma.lead.findUnique({
     where: { id: req.params.id },
-    include: { order: { include: { customer: true } }, call: true },
+    include: {
+      order: { include: { customer: true } },
+      calls: { orderBy: { startedAt: "desc" } },
+    },
   });
   if (!l) return res.status(404).json({ error: "not found" });
   res.json({
     ...l,
+    call: l.calls[0] ?? null, // latest call, for the call room
     playbook: safeJson(l.playbook),
     prep: safeJson(l.prep),
     order: { ...l.order, items: safeJson(l.order.items) },

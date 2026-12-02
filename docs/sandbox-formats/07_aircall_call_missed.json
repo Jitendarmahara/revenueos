@@ -1,0 +1,54 @@
+{
+  "call": {
+    "id": 900000007,
+    "sid": "CAtest900000007",
+    "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/calls/900000007",
+    "direction": "inbound",
+    "status": "done",
+    "missed_call_reason": "agents_did_not_answer",
+    "started_at": 1796151528,
+    "answered_at": null,
+    "ended_at": 1796151563,
+    "duration": 35,
+    "recording": null,
+    "recording_short_url": null,
+    "voicemail": null,
+    "voicemail_short_url": null,
+    "asset": null,
+    "raw_digits": "+1 305-555-0109",
+    "archived": false,
+    "cost": "0.0",
+    "number": {
+      "id": 900201,
+      "direct_link": "https://app.isellforyou.com/api/public/sandbox/aircall/v1/numbers/900201",
+      "name": "Demo Store 01",
+      "digits": "+1 202-555-0190",
+      "country": "US",
+      "time_zone": "America/New_York",
+      "is_ivr": false,
+      "available": true
+    },
+    "user": null,
+    "assigned_to": null,
+    "transferred_by": null,
+    "transferred_to": null,
+    "teams": [],
+    "contact": {
+      "id": 900310,
+      "first_name": "Jack",
+      "last_name": "Nullman",
+      "phone_numbers": [
+        {
+          "value": "+13055550109"
+        }
+      ],
+      "emails": [
+        {
+          "value": "jack.nullman@example.com"
+        }
+      ]
+    },
+    "tags": [],
+    "comments": []
+  }
+}

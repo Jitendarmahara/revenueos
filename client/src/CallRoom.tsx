@@ -4,11 +4,13 @@ import {
   createPaymentLink,
   markPaid,
   runQA,
+  analyzeRecording,
   WS_BASE,
   type Lead,
   type PrepResult,
   type PaymentLink,
   type QAResult,
+  type Utterance,
 } from "./lib/api";
 import { createRecognizer, type Recognizer } from "./lib/speech";
 
@@ -19,7 +21,15 @@ type Line = { role: "customer" | "closer"; text: string };
 type Instant = { trigger?: string; text: string };
 type Refine = { text: string; streaming: boolean };
 
-export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => void }) {
+export default function CallRoom({
+  lead,
+  sandbox,
+  onBack,
+}: {
+  lead: Lead;
+  sandbox?: boolean;
+  onBack: () => void;
+}) {
   const [data, setData] = useState<PrepResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -41,6 +51,11 @@ export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => v
   const [qa, setQa] = useState<QAResult | null>(null);
   const [qaLoading, setQaLoading] = useState(false);
   const [qaErr, setQaErr] = useState<string | null>(null);
+
+  // recording -> transcription -> QA (Aircall post-call path)
+  const [analyzing, setAnalyzing] = useState(false);
+  const [recTranscript, setRecTranscript] = useState<Utterance[] | null>(null);
+  const [recEngine, setRecEngine] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const recRef = useRef<Recognizer | null>(null);
@@ -93,6 +108,24 @@ export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => v
       setQaErr(String(e?.message ?? e));
     } finally {
       setQaLoading(false);
+    }
+  }
+
+  async function doAnalyzeRecording() {
+    setAnalyzing(true);
+    setQaErr(null);
+    setQa(null);
+    setRecTranscript(null);
+    qaStartedRef.current = true; // the recording is the call; don't double-run QA
+    try {
+      const r = await analyzeRecording(lead.id);
+      setRecEngine(r.engine);
+      setRecTranscript(r.transcription.utterances);
+      setQa(r.qa);
+    } catch (e: any) {
+      setQaErr(String(e?.message ?? e));
+    } finally {
+      setAnalyzing(false);
     }
   }
 
@@ -215,14 +248,26 @@ export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => v
             </div>
           </div>
           {!calling ? (
-            <button
-              onClick={startCall}
-              disabled={!data}
-              title={data ? "" : "Preparing call brief…"}
-              className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {data ? "● Start call" : "Preparing…"}
-            </button>
+            <div className="flex items-center gap-2.5">
+              {!sandbox && (
+                <button
+                  onClick={doAnalyzeRecording}
+                  disabled={analyzing}
+                  title="Transcribe a call recording and run post-call AI QA (the Aircall path)"
+                  className="rounded-lg border border-neutral-700 bg-neutral-800 px-4 py-2.5 text-sm font-semibold text-neutral-200 transition hover:bg-neutral-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {analyzing ? "Analyzing…" : "▶ Analyze recording"}
+                </button>
+              )}
+              <button
+                onClick={startCall}
+                disabled={!data}
+                title={data ? "" : "Preparing call brief…"}
+                className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {data ? "● Start call" : "Preparing…"}
+              </button>
+            </div>
           ) : (
             <button
               onClick={endCall}
@@ -410,8 +455,36 @@ export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => v
           </div>
         )}
 
+        {/* Recording transcript (Aircall post-call path) */}
+        {!calling && recTranscript && (
+          <div className="mb-6 rounded-xl border border-neutral-800 bg-neutral-900/50 p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                Call recording · transcript
+              </h3>
+              <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
+                {recEngine === "deepgram" ? "deepgram" : "whisper · local"}
+              </span>
+            </div>
+            <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-950/50 p-3 text-sm">
+              {recTranscript.map((u, i) => (
+                <div key={i} className={u.speaker === "customer" ? "text-neutral-100" : "text-sky-300/80"}>
+                  <span
+                    className={`text-[10px] font-semibold uppercase ${
+                      u.speaker === "customer" ? "text-amber-400/80" : "text-sky-400/70"
+                    }`}
+                  >
+                    {u.speaker}:{" "}
+                  </span>
+                  {u.text}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Post-call QA */}
-        {!calling && (qaLoading || qa || paid != null) && (
+        {!calling && (qaLoading || analyzing || qa || paid != null) && (
           <div className="mb-6 rounded-xl border border-neutral-800 bg-neutral-900/50 p-5">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
@@ -419,6 +492,12 @@ export default function CallRoom({ lead, onBack }: { lead: Lead; onBack: () => v
               </h3>
               <span className="text-[10px] text-neutral-600">deepseek-reasoner</span>
             </div>
+
+            {analyzing && (
+              <p className="text-sm text-neutral-500">
+                Transcribing the recording and scoring the call…
+              </p>
+            )}
 
             {paid != null && (
               <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-semibold text-emerald-300">

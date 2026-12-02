@@ -1,10 +1,17 @@
 import { Router } from "express";
 import { prisma } from "../db.js";
 import { createPaymentLink } from "../services/payment.js";
-import { getLLM, MODELS } from "../services/llm/index.js";
-import { qaMessages } from "../services/prompts.js";
 import { emit } from "../services/events.js";
-import type { LeadType } from "../services/scoring.js";
+import { runQa } from "../services/qa.js";
+import { getTranscriber } from "../services/transcription/index.js";
+import {
+  listSamples,
+  resolveSample,
+  sampleOrderTotal,
+  pickSlugForLead,
+  readCachedTranscription,
+  writeCachedTranscription,
+} from "../services/recordings.js";
 
 export const callsRouter = Router();
 
@@ -13,7 +20,10 @@ const CLOSER_NAME = "Demo Closer";
 
 // Ensure a Call row exists for a lead.
 async function ensureCall(leadId: string) {
-  const existing = await prisma.call.findUnique({ where: { leadId } });
+  const existing = await prisma.call.findFirst({
+    where: { leadId },
+    orderBy: { startedAt: "desc" },
+  });
   if (existing) return existing;
   return prisma.call.create({ data: { leadId, closerId: CLOSER_ID } });
 }
@@ -59,94 +69,96 @@ callsRouter.post("/:leadId/mark-paid", async (req, res) => {
   res.json({ ok: true, revenue });
 });
 
-// Post-call QA with the reasoning model: outcome, qaScore, summary, coaching.
-callsRouter.post("/:leadId/qa", async (req, res) => {
-  const lead = await prisma.lead.findUnique({
-    where: { id: req.params.leadId },
-    include: { order: true, call: true },
-  });
-  if (!lead) return res.status(404).json({ error: "not found" });
-  const call = lead.call ?? (await ensureCall(lead.id));
-
-  const lines = safeArr(call.transcript);
-  const transcript =
-    lines.map((t: any) => `${t.role}: ${t.text}`).join("\n") || "(no speech captured on this call)";
-
-  const { system, user } = qaMessages({
-    type: lead.type as LeadType,
-    transcript,
-    orderTotal: lead.order.total,
-  });
-
-  let parsed: any;
-  try {
-    const raw = await getLLM().complete({
-      system,
-      messages: [{ role: "user", content: user }],
-      model: MODELS.reasoning, // deepseek-reasoner; no json mode, extract from text
-      maxTokens: 700,
-    });
-    parsed = extractJson(raw);
-  } catch (e: any) {
-    return res.status(502).json({ error: String(e?.message ?? e) });
-  }
-
-  // A confirmed payment is the ground truth; QA can't downgrade a won deal.
-  const alreadyWon = call.outcome === "won";
-  const outcome: string = alreadyWon ? "won" : normalizeOutcome(parsed.outcome);
-  const qaScore = clampScore(parsed.qaScore);
-  const summary = String(parsed.summary ?? "");
-  const coachingNote = String(parsed.coachingNote ?? "");
-
-  await prisma.call.update({
-    where: { id: call.id },
-    data: { outcome, qaScore, summary, endedAt: call.endedAt ?? new Date() },
-  });
-
-  if (!alreadyWon) {
-    const status = outcome === "won" ? "won" : outcome === "callback" ? "callback" : "lost";
-    await prisma.lead.update({ where: { id: lead.id }, data: { status } });
-    emit("call.update", { leadId: lead.id, status });
-  }
-
-  res.json({ outcome, qaScore, summary, coachingNote });
+// The bundled sample recordings available to analyze (stand-ins for Aircall audio).
+callsRouter.get("/samples", async (_req, res) => {
+  res.json(await listSamples());
 });
 
-function safeArr(s: string | null): any[] {
-  if (!s) return [];
-  try {
-    const v = JSON.parse(s);
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
+// Completed-calls history: every call that's been graded, newest first, with its
+// outcome, QA score, summary, coaching and recovered revenue.
+callsRouter.get("/history", async (_req, res) => {
+  const calls = await prisma.call.findMany({
+    where: { outcome: { not: null } },
+    orderBy: { endedAt: "desc" },
+    include: { lead: { include: { order: { include: { customer: true } } } } },
+  });
+  res.json(
+    calls.map((c) => ({
+      leadId: c.leadId,
+      customer: c.lead?.order.customer.name ?? "Unknown caller",
+      type: c.lead?.type ?? "—",
+      orderTotal: c.lead?.order.total ?? 0,
+      outcome: c.outcome,
+      qaScore: c.qaScore,
+      summary: c.summary,
+      coachingNote: c.coachingNote,
+      revenue: c.revenue,
+      fromRecording: (c.recordingKey ?? "").startsWith("sample:"),
+      endedAt: c.endedAt,
+    }))
+  );
+});
 
-function extractJson(s: string): any {
+// Analyze a call recording end-to-end: transcribe (diarized) -> store on the call
+// -> post-call QA. This is the recording -> transcription -> QA loop, running on a
+// sample MP3 today and on real Aircall recordings the moment a key is provided.
+callsRouter.post("/:leadId/analyze-recording", async (req, res) => {
+  // Static espeak samples are a stand-in used only in mock mode. In sandbox mode the
+  // real data is the live Aircall calls, so this path is refused (no static data).
+  if (process.env.LEADS_SOURCE === "isfy")
+    return res
+      .status(403)
+      .json({ error: "sample recordings disabled in sandbox mode — use the live Aircall import" });
+  const lead = await prisma.lead.findUnique({
+    where: { id: req.params.leadId },
+    include: { order: true },
+  });
+  if (!lead) return res.status(404).json({ error: "not found" });
+
+  const slug = (req.body?.slug as string) || pickSlugForLead(lead);
+  let sample: { audio: string; manifest: string };
   try {
-    return JSON.parse(s);
-  } catch {
-    const m = s.match(/\{[\s\S]*\}/);
-    if (m) {
-      try {
-        return JSON.parse(m[0]);
-      } catch {
-        /* fall through */
-      }
+    sample = resolveSample(slug);
+  } catch (e: any) {
+    return res.status(404).json({ error: String(e?.message ?? e) });
+  }
+
+  try {
+    const transcriber = getTranscriber();
+    let transcription = await readCachedTranscription(slug);
+    if (!transcription) {
+      transcription = await transcriber.transcribe(sample.audio, sample.manifest || undefined);
+      await writeCachedTranscription(slug, transcription);
     }
-    return { outcome: "callback", qaScore: 0, summary: "", coachingNote: "" };
+
+    // Persist the diarized transcript on the call, then grade it.
+    const transcript = transcription.utterances.map((u) => ({
+      role: u.speaker,
+      text: u.text,
+      ts: Math.round(u.start * 1000),
+    }));
+    const call = await ensureCall(lead.id);
+    await prisma.call.update({
+      where: { id: call.id },
+      data: { transcript: JSON.stringify(transcript), recordingKey: `sample:${slug}`, source: "recording" },
+    });
+
+    // Grade against the amount the sample call is about (falls back to the lead's).
+    const total = (await sampleOrderTotal(sample.manifest)) || lead.order.total;
+    const qa = await runQa(lead.id, total);
+    res.json({ slug, engine: transcriber.name, transcription, qa });
+  } catch (e: any) {
+    res.status(502).json({ error: String(e?.message ?? e) });
   }
-}
+});
 
-function normalizeOutcome(o: unknown): string {
-  const v = String(o ?? "").toLowerCase();
-  if (v.includes("won")) return "won";
-  if (v.includes("lost")) return "lost";
-  return "callback";
-}
-
-function clampScore(n: unknown): number {
-  const x = Math.round(Number(n));
-  if (!Number.isFinite(x)) return 0;
-  return Math.max(0, Math.min(100, x));
-}
+// Post-call QA with the reasoning model: outcome, qaScore, summary, coaching.
+callsRouter.post("/:leadId/qa", async (req, res) => {
+  try {
+    const result = await runQa(req.params.leadId);
+    res.json(result);
+  } catch (e: any) {
+    const msg = String(e?.message ?? e);
+    res.status(msg.includes("not found") ? 404 : 502).json({ error: msg });
+  }
+});

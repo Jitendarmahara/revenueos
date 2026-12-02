@@ -1,100 +1,55 @@
 import { Router } from "express";
-import { prisma } from "../db.js";
-import { scoreLead, type LeadType } from "../services/scoring.js";
-import { emit } from "../services/events.js";
+import { ingestOrder } from "../ingest/ingest.js";
+import { mapIsfyLead } from "../ingest/sources/isfy.js";
+import { randomOrder } from "../ingest/sources/mock.js";
+import { processAircallCall } from "../services/aircall/processor.js";
 
 export const webhooksRouter = Router();
 
-// Real integration surface: a store (Shopify/Woo/etc.) posts an event here.
-// Body shape kept simple + platform-neutral for the demo.
+// Trigger-only: read the call id from the event and re-fetch authoritative data.
+webhooksRouter.post("/aircall", async (req, res) => {
+  const event = req.body ?? {};
+
+  const expected = process.env.AIRCALL_WEBHOOK_TOKEN;
+  if (expected && event.token !== expected) {
+    return res.status(401).json({ error: "invalid webhook token" });
+  }
+
+  const callId = event?.data?.id;
+  if (!callId) return res.status(400).json({ error: "no call id in event" });
+
+  res.status(200).json({ ok: true, received: event.event ?? "unknown", callId });
+
+  // Only call.ended means the transcript is ready; ignore call.created.
+  const kind = String(event.event ?? "");
+  if (!event.event || /call\.ended|transcription/i.test(kind)) {
+    try {
+      await processAircallCall(callId);
+    } catch (e: any) {
+      console.error(`[webhook] aircall call ${callId} failed:`, e?.message ?? e);
+    }
+  }
+});
+
+// ISFY leads endpoint can PUSH here (if they push instead of us polling).
+webhooksRouter.post("/isfy", async (req, res) => {
+  const result = await ingestOrder(mapIsfyLead(req.body));
+  res.json({ ok: true, ...result });
+});
+
+// Generic store webhook (Shopify/Woo/etc.) — body already in normalized shape.
 webhooksRouter.post("/shopify", async (req, res) => {
-  const lead = await ingestEvent(req.body);
-  res.json({ ok: true, leadId: lead.id });
+  const result = await ingestOrder(req.body);
+  res.json({ ok: true, ...result });
 });
 
-// Demo convenience: generate a believable random event with one click.
+// Dev: inject one believable order through the REAL pipeline (mock mode only).
+// Refused in sandbox mode so no non-sandbox data can ever enter the demo.
 webhooksRouter.post("/dev/fire-event", async (_req, res) => {
-  const lead = await ingestEvent(randomEvent());
-  const full = await prisma.lead.findUnique({
-    where: { id: lead.id },
-    include: { order: { include: { customer: true } } },
-  });
-  res.json({ ok: true, lead: full });
+  if (process.env.LEADS_SOURCE === "isfy")
+    return res
+      .status(403)
+      .json({ error: "disabled in sandbox mode — leads come live from the sandbox endpoint" });
+  const result = await ingestOrder(randomOrder());
+  res.json({ ok: true, ...result, note: "flowing through outbox -> kafka -> worker" });
 });
-
-type EventInput = {
-  type: LeadType;
-  customer: { name: string; email: string; phone: string };
-  items: { title: string; qty: number; price: number }[]; // price in cents
-};
-
-async function ingestEvent(input: EventInput) {
-  const total = input.items.reduce((s, i) => s + i.price * i.qty, 0);
-  const orderStatus =
-    input.type === "recovery"
-      ? Math.random() < 0.5
-        ? "payment_failed"
-        : "abandoned"
-      : "completed";
-
-  const customer = await prisma.customer.create({
-    data: {
-      name: input.customer.name,
-      email: input.customer.email,
-      phone: input.customer.phone,
-      orders: {
-        create: {
-          items: JSON.stringify(input.items),
-          total,
-          status: orderStatus,
-        },
-      },
-    },
-    include: { orders: true },
-  });
-
-  const order = customer.orders[0];
-  const score = scoreLead({ type: input.type, total, createdAt: order.createdAt });
-
-  const lead = await prisma.lead.create({
-    data: { orderId: order.id, type: input.type, score },
-  });
-
-  emit("lead.new", { leadId: lead.id, type: lead.type, score });
-  return lead;
-}
-
-// --- demo data generators ---
-const FIRST = ["Ava", "Liam", "Noah", "Mia", "Ethan", "Zoe", "Kai", "Nora", "Leo", "Ivy"];
-const LAST = ["Carter", "Reyes", "Nguyen", "Patel", "Brooks", "Flores", "Hale", "Osei"];
-const PRODUCTS = [
-  { title: "Peptide Night Serum", price: 6800 },
-  { title: "Collagen Starter Kit", price: 4200 },
-  { title: "Marine Moisturizer", price: 3900 },
-  { title: "Pro Bundle (90-day)", price: 24900 },
-  { title: "Retinol Booster", price: 5400 },
-];
-const TYPES: LeadType[] = ["recovery", "upsell", "reorder", "high_ticket"];
-
-function randomEvent(): EventInput {
-  const type = TYPES[Math.floor(Math.random() * TYPES.length)];
-  const name = `${pick(FIRST)} ${pick(LAST)}`;
-  const n = type === "high_ticket" ? 1 : 1 + Math.floor(Math.random() * 2);
-  const items = Array.from({ length: n }, () => {
-    const p = type === "high_ticket" ? PRODUCTS[3] : pick(PRODUCTS);
-    return { title: p.title, qty: 1 + Math.floor(Math.random() * 2), price: p.price };
-  });
-  return {
-    type,
-    customer: {
-      name,
-      email: `${name.toLowerCase().replace(" ", ".")}@example.com`,
-      phone: `+1-555-${String(Math.floor(1000 + Math.random() * 8999))}`,
-    },
-    items,
-  };
-}
-
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
