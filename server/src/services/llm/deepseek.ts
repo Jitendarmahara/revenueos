@@ -3,6 +3,20 @@ import type { LLM, CompleteOpts } from "./index.js";
 const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
 const DEFAULT_MODEL = "deepseek-chat";
 
+// Retry transient network throws (not HTTP errors) — cloud calls can blip under a burst.
+async function postJson(url: string, init: RequestInit, tries = 3): Promise<Response> {
+  let err: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fetch(url, init);
+    } catch (e) {
+      err = e;
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+    }
+  }
+  throw err;
+}
+
 // DeepSeek speaks the OpenAI chat-completions dialect.
 export class DeepSeekLLM implements LLM {
   private get key(): string {
@@ -33,7 +47,7 @@ export class DeepSeekLLM implements LLM {
   }
 
   async complete(opts: CompleteOpts): Promise<string> {
-    const r = await fetch(`${BASE}/chat/completions`, {
+    const r = await postJson(`${BASE}/chat/completions`, {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify(this.body(opts, false)),
@@ -44,7 +58,7 @@ export class DeepSeekLLM implements LLM {
   }
 
   async *stream(opts: CompleteOpts): AsyncIterable<string> {
-    const r = await fetch(`${BASE}/chat/completions`, {
+    const r = await postJson(`${BASE}/chat/completions`, {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify(this.body(opts, true)),
