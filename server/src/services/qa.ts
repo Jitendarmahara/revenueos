@@ -9,8 +9,18 @@ export interface QaResult {
   coachingNote: string;
 }
 
+// Dedupe concurrent reviews of the same lead — payment-triggered and end-of-call can race.
+const inFlight = new Map<string, Promise<QaResult>>();
+export function runQa(leadId: string, orderTotal?: number): Promise<QaResult> {
+  const running = inFlight.get(leadId);
+  if (running) return running;
+  const p = reviewLead(leadId, orderTotal).finally(() => inFlight.delete(leadId));
+  inFlight.set(leadId, p);
+  return p;
+}
+
 // Post-call review for a live or recorded call, through the same rubric as Aircall.
-export async function runQa(leadId: string, orderTotal?: number): Promise<QaResult> {
+async function reviewLead(leadId: string, orderTotal?: number): Promise<QaResult> {
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
     include: { order: true, calls: { orderBy: { startedAt: "desc" }, take: 1 } },

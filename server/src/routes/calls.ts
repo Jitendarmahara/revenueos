@@ -56,7 +56,7 @@ callsRouter.post("/:leadId/mark-paid", async (req, res) => {
 
   await prisma.call.update({
     where: { id: call.id },
-    data: { revenue, outcome: "won", endedAt: new Date() },
+    data: { revenue, outcome: "won", endedAt: new Date(), reviewStatus: "pending" },
   });
   await prisma.lead.update({ where: { id: lead.id }, data: { status: "won" } });
   await prisma.closer.upsert({
@@ -67,6 +67,9 @@ callsRouter.post("/:leadId/mark-paid", async (req, res) => {
 
   emit("call.update", { leadId: lead.id, status: "won", revenue });
   res.json({ ok: true, revenue });
+
+  // Guarantee the won deal gets a full review even if the client never ends the call.
+  void runQa(lead.id, revenue).catch((e) => console.error(`[mark-paid] review failed for ${lead.id}:`, e?.message ?? e));
 });
 
 // The bundled sample recordings available to analyze (stand-ins for Aircall audio).

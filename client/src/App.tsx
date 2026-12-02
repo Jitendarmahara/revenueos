@@ -249,7 +249,7 @@ export default function App() {
                           <div className="text-[10px] uppercase text-neutral-600">QA</div>
                         </div>
                       ) : (
-                        c.reviewStatus !== "done" && (
+                        c.reviewStatus === "pending" && (
                           <div className="shrink-0 text-right">
                             <div className="animate-pulse text-xs text-neutral-500">scoring…</div>
                           </div>
@@ -265,7 +265,7 @@ export default function App() {
                             What happened
                           </div>
                           <p className="text-sm leading-relaxed text-neutral-300">
-                            {c.reviewStatus !== "done" && !c.summary
+                            {c.reviewStatus === "pending" && !c.summary
                               ? "Scoring the call…"
                               : c.summary || "No summary."}
                           </p>
@@ -285,7 +285,7 @@ export default function App() {
                             </ul>
                           ) : (
                             <p className="text-sm text-amber-100/90">
-                              {c.reviewStatus !== "done" ? "Scoring…" : "—"}
+                              {c.reviewStatus === "pending" ? "Scoring…" : "—"}
                             </p>
                           )}
                         </div>
