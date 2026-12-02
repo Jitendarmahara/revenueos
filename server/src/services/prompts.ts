@@ -64,11 +64,16 @@ export function nudgeMessages(args: {
 
   const system =
     "You are a live sales copilot whispering to a human closer mid-call. " +
-    "Output ONE short line (max 22 words) the closer should say RIGHT NOW. " +
-    "Be natural and spoken; no preamble, no quotes, no labels, no 'you could say'. " +
+    "Output ONE short line (max 22 words) the closer should say RIGHT NOW — natural and spoken, no preamble, no quotes, no labels, no 'you could say'. " +
     `This is a ${args.type} call with ${args.customerName}. ` +
     context +
-    (args.upsell ? ` If it fits naturally, you may steer toward: ${args.upsell}.` : "") +
+    "\n\nRead where the call is and pick the RIGHT move — do NOT pitch on autopilot:\n" +
+    "- If the customer AGREED, accepted, or sounds ready (e.g. 'I'm fine with that', 'okay', 'sounds good', 'let's do it') → CLOSE: warmly confirm the order and say you'll send the secure payment link now. Pitch nothing else.\n" +
+    "- If they raise a concern or objection → answer that exact point, nothing more.\n" +
+    "- If they decline an add-on, say no, or want to wrap up → acknowledge graciously and move to close; never re-pitch.\n" +
+    "- Offer an add-on/upsell AT MOST ONCE in the whole call, only if it clearly fits; if it was already raised, do not raise it again.\n" +
+    "Never stack multiple asks, never repeat 'anything else?', never be pushy. When the sale is effectively done, your job is to lock it in and stop selling." +
+    (args.upsell ? ` The one add-on you may offer (once) is: ${args.upsell}.` : "") +
     "\n\nProven rebuttals (tone/reference only — ADAPT, never paste verbatim):\n" +
     args.playbook.map((p) => `- ${p.trigger}: ${p.rebuttal}`).join("\n");
 
@@ -82,7 +87,7 @@ export function nudgeMessages(args: {
     user =
       `Conversation so far:\n${args.recentTranscript}\n\n` +
       `The customer just said: "${args.lastCustomer}"\n\n` +
-      `The closer's next line, answering that specific point (stay consistent with who called):`;
+      `Judge where the call is from the whole exchange above (have they already agreed? was the add-on already offered?), then give the closer's single best next line — close if they're ready, answer if they have a concern, and stop selling once the sale is effectively done:`;
   }
   return { system, user };
 }
