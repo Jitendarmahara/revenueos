@@ -225,8 +225,8 @@ export default function App() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="truncate font-medium">{c.customer}</span>
-                          <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${TYPE_STYLE[c.type].cls}`}>
-                            {TYPE_STYLE[c.type].label}
+                          <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${TYPE_STYLE[c.type]?.cls ?? "text-neutral-400 ring-neutral-700"}`}>
+                            {TYPE_STYLE[c.type]?.label ?? c.type}
                           </span>
                           {c.fromRecording && (
                             <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
@@ -309,7 +309,7 @@ export default function App() {
             <CallPanel dialTo={pendingDial} onDialed={() => setPendingDial(null)} />
             <ul className="space-y-2">
               {leads.map((l, i) => {
-                const t = TYPE_STYLE[l.type];
+                const t = TYPE_STYLE[l.type] ?? { label: l.type, cls: "text-neutral-400 ring-neutral-700" };
                 const onCall = l.status === "in_call";
                 return (
                   <li
