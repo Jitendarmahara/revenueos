@@ -59,6 +59,22 @@ aircallRouter.post("/dial", async (req, res) => {
   }
 });
 
+// After a live call ends, the transcript lands a little later — poll, then review.
+aircallRouter.post("/review-live/:id", async (req, res) => {
+  const id = req.params.id;
+  res.status(202).json({ started: true, callId: id });
+  const deadline = Date.now() + 180_000;
+  try {
+    let r = await processAircallCall(id);
+    while (r.transcriptKind === "empty" && Date.now() < deadline) {
+      await new Promise((s) => setTimeout(s, 8000));
+      r = await processAircallCall(id);
+    }
+  } catch (e: any) {
+    console.error(`[aircall] review-live ${id} failed:`, e?.message ?? e);
+  }
+});
+
 // Process a single call on demand.
 aircallRouter.post("/import/:id", async (req, res) => {
   try {

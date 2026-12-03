@@ -195,6 +195,10 @@ export async function dialNumber(to: string): Promise<{ ok: boolean; dialing: st
   return r.json();
 }
 
+export async function reviewLiveCall(callId: number | string): Promise<void> {
+  await fetch(`${API_BASE}/aircall/review-live/${callId}`, { method: "POST" });
+}
+
 export type Config = { sandbox: boolean };
 export async function getConfig(): Promise<Config> {
   const r = await fetch(`${API_BASE}/config`);
