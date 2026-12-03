@@ -58,8 +58,9 @@ async function get<T>(path: string): Promise<{ status: number; data: T | null }>
   throw last;
 }
 
+// Most recent calls only — never page through the whole account.
 export async function listCalls(): Promise<AircallCall[]> {
-  const { data } = await get<{ meta?: unknown; calls?: AircallCall[] }>("/calls");
+  const { data } = await get<{ meta?: unknown; calls?: AircallCall[] }>("/calls?order=desc&per_page=50");
   return data?.calls ?? [];
 }
 

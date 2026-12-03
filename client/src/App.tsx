@@ -15,7 +15,6 @@ import {
   type AircallCallRow,
   type TeamRow,
 } from "./lib/api";
-import CallRoom from "./CallRoom";
 import { AircallCalls, TeamTable } from "./AircallReview";
 import CallReviewDetail from "./CallReviewDetail";
 
@@ -46,7 +45,6 @@ export default function App() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
-  const [active, setActive] = useState<Lead | null>(null);
   const [reviewDetail, setReviewDetail] = useState<AircallCallRow | null>(null);
   const [importing, setImporting] = useState(false);
   const [sandbox, setSandbox] = useState(false);
@@ -100,7 +98,6 @@ export default function App() {
 
   const maxScore = Math.max(1, ...leads.map((l) => l.score));
 
-  if (active) return <CallRoom lead={active} sandbox={sandbox} onBack={() => setActive(null)} />;
   if (reviewDetail) {
     // Keep the open page in sync with the latest import (same call id).
     const fresh = aircall.find((c) => c.aircallCallId === reviewDetail.aircallCallId) ?? reviewDetail;
@@ -355,12 +352,6 @@ export default function App() {
                         />
                       </div>
                     </div>
-                    <button
-                      onClick={() => setActive(l)}
-                      className="shrink-0 rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-neutral-500 hover:text-white"
-                    >
-                      Call →
-                    </button>
                   </li>
                 );
               })}
