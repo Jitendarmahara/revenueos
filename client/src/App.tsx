@@ -6,6 +6,7 @@ import {
   getAircallCalls,
   getTeam,
   importAircall,
+  dialNumber,
   getConfig,
   fireEvent,
   API_BASE,
@@ -48,6 +49,21 @@ export default function App() {
   const [reviewDetail, setReviewDetail] = useState<AircallCallRow | null>(null);
   const [importing, setImporting] = useState(false);
   const [sandbox, setSandbox] = useState(false);
+  const [dialTo, setDialTo] = useState("");
+  const [dialMsg, setDialMsg] = useState<string | null>(null);
+  const [dialing, setDialing] = useState(false);
+  const placeCall = async () => {
+    setDialMsg(null);
+    setDialing(true);
+    try {
+      const r = await dialNumber(dialTo.trim());
+      setDialMsg(`Ringing ${r.dialing} via Aircall — answer your Workspace`);
+    } catch (e: any) {
+      setDialMsg(e.message);
+    } finally {
+      setDialing(false);
+    }
+  };
 
   useEffect(() => {
     getConfig().then((c) => setSandbox(c.sandbox)).catch(() => {});
@@ -303,6 +319,23 @@ export default function App() {
             {tab === "team" && <TeamTable team={team} />}
 
             {tab === "queue" && (
+            <>
+            <div className="mb-3 flex items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/50 p-3">
+              <input
+                value={dialTo}
+                onChange={(e) => setDialTo(e.target.value)}
+                placeholder="Call a number via Aircall — +15551234567"
+                className="flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-neutral-500"
+              />
+              <button
+                onClick={placeCall}
+                disabled={dialing || !dialTo.trim()}
+                className="shrink-0 rounded-lg bg-emerald-500 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-emerald-400 disabled:opacity-50"
+              >
+                {dialing ? "Dialing…" : "Call"}
+              </button>
+            </div>
+            {dialMsg && <div className="mb-3 text-xs text-neutral-400">{dialMsg}</div>}
             <ul className="space-y-2">
               {leads.map((l, i) => {
                 const t = TYPE_STYLE[l.type];
@@ -361,6 +394,7 @@ export default function App() {
                 </li>
               )}
             </ul>
+            </>
             )}
           </div>
 

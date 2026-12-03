@@ -76,3 +76,22 @@ export async function getTranscription(id: number | string): Promise<AircallTran
   const { data } = await get<{ transcription?: AircallTranscription }>(`/calls/${id}/transcription`);
   return data?.transcription ?? null;
 }
+
+// Start an outbound call from a user's Aircall Workspace (must be open + available
+// + associated to the number). Aircall returns 204 with no body; the call then
+// surfaces via /calls or the call.created webhook.
+export async function startOutboundCall(userId: string, numberId: number, to: string): Promise<void> {
+  const { baseUrl, authHeader } = aircallConfig();
+  const res = await fetch(`${baseUrl}/users/${userId}/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(authHeader ? { Authorization: authHeader } : {}) },
+    body: JSON.stringify({ number_id: numberId, to }),
+  });
+  if (res.status === 204) return;
+  const body = await res.text().catch(() => "");
+  if (res.status === 405)
+    throw new AircallError(405, "agent not available — open Aircall Workspace (desktop) and set yourself Available", false);
+  if (res.status === 400)
+    throw new AircallError(400, `Aircall rejected the number (needs E.164, and the agent must be tied to this line): ${body}`, false);
+  throw new AircallError(res.status, `dial failed ${res.status}: ${body}`, res.status >= 500);
+}

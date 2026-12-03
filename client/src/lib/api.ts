@@ -185,6 +185,16 @@ export async function importAircall(): Promise<{ started: number }> {
   return r.json();
 }
 
+export async function dialNumber(to: string): Promise<{ ok: boolean; dialing: string }> {
+  const r = await fetch(`${API_BASE}/aircall/dial`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to }),
+  });
+  if (!r.ok) throw new Error((await r.json()).error ?? "dial failed");
+  return r.json();
+}
+
 export type Config = { sandbox: boolean };
 export async function getConfig(): Promise<Config> {
   const r = await fetch(`${API_BASE}/config`);

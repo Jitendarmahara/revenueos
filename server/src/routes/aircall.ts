@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db.js";
-import { listCalls } from "../services/aircall/client.js";
+import { listCalls, startOutboundCall } from "../services/aircall/client.js";
 import { processAircallCall } from "../services/aircall/processor.js";
 import { emit } from "../services/events.js";
 
@@ -39,6 +39,24 @@ aircallRouter.post("/import", async (_req, res) => {
   }
 
   emit("call.update", { importComplete: true });
+});
+
+// Place a real outbound call from the configured agent's Aircall Workspace.
+aircallRouter.post("/dial", async (req, res) => {
+  const to = String(req.body?.to ?? "").trim();
+  const userId = process.env.AIRCALL_USER_ID;
+  const numberId = Number(process.env.AIRCALL_NUMBER_ID);
+  if (!userId || !numberId)
+    return res.status(400).json({ error: "set AIRCALL_USER_ID and AIRCALL_NUMBER_ID in server/.env" });
+  if (!/^\+[1-9]\d{6,14}$/.test(to))
+    return res.status(400).json({ error: "destination must be E.164, e.g. +15551234567" });
+  try {
+    await startOutboundCall(userId, numberId, to);
+    res.json({ ok: true, dialing: to });
+  } catch (e: any) {
+    const status = typeof e?.status === "number" && e.status >= 400 && e.status < 600 ? e.status : 502;
+    res.status(status).json({ error: String(e?.message ?? e) });
+  }
 });
 
 // Process a single call on demand.
