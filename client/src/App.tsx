@@ -49,6 +49,7 @@ export default function App() {
   const [reviewDetail, setReviewDetail] = useState<AircallCallRow | null>(null);
   const [importing, setImporting] = useState(false);
   const [sandbox, setSandbox] = useState(false);
+  const [pendingDial, setPendingDial] = useState<string | null>(null);
 
   useEffect(() => {
     getConfig().then((c) => setSandbox(c.sandbox)).catch(() => {});
@@ -305,7 +306,7 @@ export default function App() {
 
             {tab === "queue" && (
             <>
-            <CallPanel />
+            <CallPanel dialTo={pendingDial} onDialed={() => setPendingDial(null)} />
             <ul className="space-y-2">
               {leads.map((l, i) => {
                 const t = TYPE_STYLE[l.type];
@@ -355,6 +356,13 @@ export default function App() {
                         />
                       </div>
                     </div>
+                    <button
+                      onClick={() => setPendingDial(l.customer.phone)}
+                      disabled={!l.customer.phone}
+                      className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-40"
+                    >
+                      Call
+                    </button>
                   </li>
                 );
               })}
