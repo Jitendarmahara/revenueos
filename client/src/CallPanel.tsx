@@ -56,23 +56,29 @@ export default function CallPanel({
     });
     phoneRef.current = phone;
 
-    // On load (including a refresh), check quietly whether a sign-in is actually needed, so a
-    // live session doesn't flash the login board. onLogin fires on its own when the session is
-    // valid; if the probe or a final timeout shows we're signed out, reveal the board then.
+    // On load (including a refresh), connect quietly: onLogin fires on its own when the session is
+    // valid, so the panel never has to appear. The early probe only CONFIRMS a live session (acting
+    // on a premature "not logged in" is what flashed the board); the board is revealed only once,
+    // from a settled signed-out state after onLogin has had a fair chance to fire.
     const probe = setTimeout(() => {
+      try {
+        phone.isLoggedIn((yes) => yes && markReady());
+      } catch {
+        /* decided by the settle check below */
+      }
+    }, 2000);
+    const settle = setTimeout(() => {
+      if (readyRef.current) return;
       try {
         phone.isLoggedIn((yes) => (yes ? markReady() : setNeedsLogin(true)));
       } catch {
         setNeedsLogin(true);
       }
-    }, 2000);
-    const fallback = setTimeout(() => {
-      if (!readyRef.current) setNeedsLogin(true);
-    }, 7000);
+    }, 6000);
 
     return () => {
       clearTimeout(probe);
-      clearTimeout(fallback);
+      clearTimeout(settle);
       ["outgoing_call", "outgoing_answered", "incoming_call", "call_ended"].forEach((e) => {
         try {
           phone.removeListener(e);
