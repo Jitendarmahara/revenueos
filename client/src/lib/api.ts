@@ -142,6 +142,8 @@ export type CallReview = {
 };
 export type AircallCallRow = {
   aircallCallId: string;
+  leadId: string | null;
+  revenue: number;
   source: "aircall" | "live" | "recording" | string;
   customer: string;
   closer: string;

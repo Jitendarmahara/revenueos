@@ -58,9 +58,11 @@ function KindBadge({ kind, review }: { kind: string | null; review: string }) {
 export function AircallCalls({
   calls,
   onOpen,
+  onMarkPaid,
 }: {
   calls: AircallCallRow[];
   onOpen: (c: AircallCallRow) => void;
+  onMarkPaid: (leadId: string) => void;
 }) {
   if (calls.length === 0)
     return (
@@ -103,6 +105,26 @@ export function AircallCalls({
             )}
             <span className="shrink-0 text-neutral-600">→</span>
           </button>
+
+          {/* A committed call is a verbal yes, not money. Confirm payment here to book revenue. */}
+          {c.outcome === "committed" && c.leadId && (
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5">
+              <span className="text-xs text-emerald-200/80">
+                Customer committed on the call — confirm the payment to count it as revenue.
+              </span>
+              <button
+                onClick={() => onMarkPaid(c.leadId!)}
+                className="shrink-0 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-emerald-400"
+              >
+                Mark as paid
+              </button>
+            </div>
+          )}
+          {c.outcome === "won" && c.revenue > 0 && (
+            <div className="mt-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-4 py-2 text-xs text-emerald-300">
+              ✓ Paid · +${(c.revenue / 100).toLocaleString()} booked as revenue
+            </div>
+          )}
         </li>
       ))}
     </ul>

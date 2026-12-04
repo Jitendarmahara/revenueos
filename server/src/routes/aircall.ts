@@ -96,6 +96,8 @@ aircallRouter.get("/calls", async (_req, res) => {
   res.json(
     calls.map((c) => ({
       aircallCallId: c.aircallCallId ?? c.id,
+      leadId: c.leadId,
+      revenue: c.revenue,
       source: c.source,
       customer: c.lead?.order.customer.name ?? "Unknown caller",
       closer: closerNames.get(c.closerId) ?? "Unassigned",

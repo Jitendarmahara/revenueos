@@ -7,6 +7,7 @@ import {
   getAircallCalls,
   getTeam,
   importAircall,
+  markPaid,
   getConfig,
   fireEvent,
   API_BASE,
@@ -81,6 +82,18 @@ export default function App() {
       setImporting(false);
     }
   }, []);
+
+  // Confirm payment on a committed call — the only thing that books revenue.
+  const markLeadPaid = useCallback(
+    async (leadId: string) => {
+      try {
+        await markPaid(leadId);
+      } finally {
+        refresh();
+      }
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     refresh();
@@ -303,7 +316,7 @@ export default function App() {
               </ul>
             )}
 
-            {tab === "aircall" && <AircallCalls calls={aircall} onOpen={setReviewDetail} />}
+            {tab === "aircall" && <AircallCalls calls={aircall} onOpen={setReviewDetail} onMarkPaid={markLeadPaid} />}
 
             {tab === "team" && <TeamTable team={team} />}
 
