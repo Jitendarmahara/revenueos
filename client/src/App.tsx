@@ -210,6 +210,9 @@ export default function App() {
               </span>
             </div>
 
+            {/* Mounted once for the whole app so switching tabs never reloads the Aircall phone. */}
+            <CallPanel active={tab === "queue"} dialTo={pendingDial} onDialed={() => setPendingDial(null)} />
+
             {tab === "completed" && (
               <ul className="space-y-2">
                 {history.map((c) => (
@@ -306,7 +309,6 @@ export default function App() {
 
             {tab === "queue" && (
             <>
-            <CallPanel dialTo={pendingDial} onDialed={() => setPendingDial(null)} />
             <ul className="space-y-2">
               {leads.map((l, i) => {
                 const t = TYPE_STYLE[l.type] ?? { label: l.type, cls: "text-neutral-400 ring-neutral-700" };
