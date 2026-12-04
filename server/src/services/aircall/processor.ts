@@ -90,7 +90,16 @@ export async function processAircallCall(aircallId: number | string): Promise<Pr
     summary = "One-sided audio — not gradable.";
   }
 
-  const revenue = outcome === "won" ? (orderTotalCents ?? 0) : 0;
+  // Revenue is booked only when payment is confirmed (the checkout / mark-paid path), never from
+  // the transcript — a verbal "yes" is "committed", not money. A confirmed payment is ground truth,
+  // so re-processing a call must not downgrade an already-won deal back to a transcript outcome.
+  const existing = await prisma.call.findUnique({
+    where: { aircallCallId: externalId },
+    select: { outcome: true, revenue: true },
+  });
+  const alreadyPaid = existing?.outcome === "won";
+  const finalOutcome = alreadyPaid ? "won" : outcome;
+  const revenue = alreadyPaid ? existing!.revenue : 0;
 
   const data = {
     leadId,
@@ -104,7 +113,7 @@ export async function processAircallCall(aircallId: number | string): Promise<Pr
     reviewStatus,
     reviewJson,
     transcript: JSON.stringify(normalized.turns),
-    outcome,
+    outcome: finalOutcome,
     qaScore,
     summary,
     coachingNote,
@@ -121,12 +130,19 @@ export async function processAircallCall(aircallId: number | string): Promise<Pr
     update: data,
   });
 
-  if (leadId && outcome) {
-    const status = outcome === "won" ? "won" : outcome === "callback" ? "callback" : "lost";
+  if (leadId && finalOutcome) {
+    const status =
+      finalOutcome === "won"
+        ? "won"
+        : finalOutcome === "committed"
+          ? "committed"
+          : finalOutcome === "callback"
+            ? "callback"
+            : "lost";
     await prisma.lead.update({ where: { id: leadId }, data: { status } });
   }
 
-  emit("call.update", { leadId, aircallCallId: externalId, reviewStatus, outcome });
+  emit("call.update", { leadId, aircallCallId: externalId, reviewStatus, outcome: finalOutcome });
 
   return {
     callId: saved.id,
@@ -137,7 +153,7 @@ export async function processAircallCall(aircallId: number | string): Promise<Pr
     matchStatus: match.status,
     transcriptKind,
     reviewStatus,
-    outcome,
+    outcome: finalOutcome,
     qaScore,
   };
 }

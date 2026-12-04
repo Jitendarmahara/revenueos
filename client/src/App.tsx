@@ -431,13 +431,14 @@ export default function App() {
   );
 }
 
-function OutcomePill({ outcome }: { outcome: "won" | "lost" | "callback" }) {
+function OutcomePill({ outcome }: { outcome: "committed" | "won" | "lost" | "callback" }) {
   const s = {
+    committed: "border-sky-500/40 bg-sky-500/15 text-sky-300",
     won: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
     lost: "border-red-500/40 bg-red-500/15 text-red-300",
     callback: "border-amber-500/40 bg-amber-500/15 text-amber-300",
   }[outcome];
-  const label = { won: "✓ Won", lost: "✕ Lost", callback: "↻ Callback" }[outcome];
+  const label = { committed: "➲ Committed", won: "✓ Won", lost: "✕ Lost", callback: "↻ Callback" }[outcome];
   return (
     <span className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold uppercase ${s}`}>
       {label}

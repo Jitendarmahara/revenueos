@@ -18,7 +18,7 @@ export function SourceBadge({ source }: { source: string }) {
   );
 }
 
-function OutcomePill({ outcome }: { outcome: "won" | "lost" | "callback" | null }) {
+function OutcomePill({ outcome }: { outcome: "committed" | "won" | "lost" | "callback" | null }) {
   if (!outcome)
     return (
       <span className="shrink-0 rounded-md border border-neutral-700 bg-neutral-800/60 px-2.5 py-1 text-xs font-semibold uppercase text-neutral-400">
@@ -26,11 +26,12 @@ function OutcomePill({ outcome }: { outcome: "won" | "lost" | "callback" | null 
       </span>
     );
   const s = {
+    committed: "border-sky-500/40 bg-sky-500/15 text-sky-300",
     won: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
     lost: "border-red-500/40 bg-red-500/15 text-red-300",
     callback: "border-amber-500/40 bg-amber-500/15 text-amber-300",
   }[outcome];
-  const label = { won: "✓ Won", lost: "✕ Lost", callback: "↻ Callback" }[outcome];
+  const label = { committed: "➲ Committed", won: "✓ Won", lost: "✕ Lost", callback: "↻ Callback" }[outcome];
   return (
     <span className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold uppercase ${s}`}>
       {label}
@@ -125,7 +126,7 @@ export function TeamTable({ team }: { team: TeamRow[] }) {
             <th className="px-3 py-2.5 text-right font-semibold">Reviewed</th>
             <th className="px-3 py-2.5 text-right font-semibold">Win rate</th>
             <th className="px-3 py-2.5 text-right font-semibold">Avg QA</th>
-            <th className="px-4 py-2.5 text-right font-semibold">W / L / Cb</th>
+            <th className="px-4 py-2.5 text-right font-semibold">Cm / W / L / Cb</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-800">
@@ -141,8 +142,8 @@ export function TeamTable({ team }: { team: TeamRow[] }) {
                 {r.avgQa != null ? <span className={`font-semibold ${scoreColor(r.avgQa)}`}>{r.avgQa}</span> : <span className="text-neutral-600">—</span>}
               </td>
               <td className="px-4 py-3 text-right tabular-nums text-neutral-400">
-                <span className="text-emerald-300">{r.won}</span> / <span className="text-red-300">{r.lost}</span> /{" "}
-                <span className="text-amber-300">{r.callback}</span>
+                <span className="text-sky-300">{r.committed}</span> / <span className="text-emerald-300">{r.won}</span> /{" "}
+                <span className="text-red-300">{r.lost}</span> / <span className="text-amber-300">{r.callback}</span>
               </td>
             </tr>
           ))}

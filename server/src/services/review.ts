@@ -9,7 +9,7 @@ export interface ReviewCriterion {
 
 export interface CallReview {
   overallScore: number; // 0-100
-  outcome: "won" | "lost" | "callback";
+  outcome: "committed" | "lost" | "callback";
   summary: string;
   criteria: ReviewCriterion[];
   strengths: string[];
@@ -53,7 +53,7 @@ function systemPrompt(): string {
     "Return ONLY a JSON object, no prose, no markdown fences, with exactly this shape:",
     "{",
     '  "overallScore": <0-100 integer>,',
-    '  "outcome": "won" | "lost" | "callback",',
+    '  "outcome": "committed" | "lost" | "callback",',
     '  "summary": "<2-3 sentence plain-English recap of what happened>",',
     '  "criteria": [',
     `    { "name": "<one of: ${CRITERIA.join(", ")}>", "score": <0-100>, "evidence": "<short quote from the transcript>", "feedback": "<one specific sentence>" }`,
@@ -64,10 +64,11 @@ function systemPrompt(): string {
     "}",
     `Grade all ${CRITERIA.length} criteria. "evidence" must be text that actually appears in the transcript;`,
     'if a criterion never came up, score it and set evidence to "(not addressed on this call)".',
-    'outcome: "won" if the customer agreed to buy OR committed to completing the purchase/checkout',
-    '  now (e.g. "yes, send the link, I\'ll do it now", "go ahead and charge it") — a clear commitment',
-    '  counts even if payment isn\'t confirmed on the line. "callback" if they asked to be contacted',
-    '  later or stayed undecided. "lost" if they declined.',
+    'outcome: judge the MEANING of the whole conversation, not specific keywords. "committed" if the',
+    '  customer agreed to buy or clearly signalled they are ready to go ahead with the purchase — a',
+    '  genuinely satisfied, ready-to-proceed customer counts, however they phrase it. "callback" if',
+    '  they asked to be contacted later or stayed undecided. "lost" if they declined. Never output',
+    '  "won": a paid sale is confirmed separately at checkout, never inferred from the transcript.',
   ].join("\n");
 }
 
@@ -164,10 +165,11 @@ function clamp(n: unknown): number {
   return Number.isFinite(x) ? Math.max(0, Math.min(100, x)) : 0;
 }
 
-function normalizeOutcome(o: unknown): "won" | "lost" | "callback" {
+function normalizeOutcome(o: unknown): "committed" | "lost" | "callback" {
   const v = String(o ?? "").toLowerCase();
-  if (v.includes("won")) return "won";
   if (v.includes("lost")) return "lost";
+  // "won" can only come from a stray model answer; on the call that still just means they committed.
+  if (v.includes("commit") || v.includes("won")) return "committed";
   return "callback";
 }
 

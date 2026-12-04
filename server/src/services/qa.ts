@@ -73,7 +73,14 @@ async function reviewLead(leadId: string, orderTotal?: number): Promise<QaResult
   });
 
   if (!alreadyWon) {
-    const status = outcome === "won" ? "won" : outcome === "callback" ? "callback" : "lost";
+    const status =
+      outcome === "won"
+        ? "won"
+        : outcome === "committed"
+          ? "committed"
+          : outcome === "callback"
+            ? "callback"
+            : "lost";
     await prisma.lead.update({ where: { id: lead.id }, data: { status } });
   }
   // Always notify the dashboard the review is done — even for an already-won deal,

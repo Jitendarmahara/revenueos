@@ -44,7 +44,7 @@ export async function getPrep(leadId: string): Promise<PrepResult> {
 // close + QA
 export type PaymentLink = { url: string; amount: number; mock: boolean };
 export type QAResult = {
-  outcome: "won" | "lost" | "callback";
+  outcome: "committed" | "won" | "lost" | "callback";
   qaScore: number;
   summary: string;
   coachingNote: string;
@@ -114,7 +114,7 @@ export type CallHistoryRow = {
   customer: string;
   type: Lead["type"];
   orderTotal: number;
-  outcome: "won" | "lost" | "callback";
+  outcome: "committed" | "won" | "lost" | "callback";
   reviewStatus: string;
   qaScore: number | null;
   summary: string | null;
@@ -133,7 +133,7 @@ export async function getCallHistory(): Promise<CallHistoryRow[]> {
 export type ReviewCriterion = { name: string; score: number; evidence: string; feedback: string };
 export type CallReview = {
   overallScore: number;
-  outcome: "won" | "lost" | "callback";
+  outcome: "committed" | "won" | "lost" | "callback";
   summary: string;
   criteria: ReviewCriterion[];
   strengths: string[];
@@ -150,7 +150,7 @@ export type AircallCallRow = {
   matchStatus: string | null;
   transcriptKind: string | null;
   reviewStatus: string;
-  outcome: "won" | "lost" | "callback" | null;
+  outcome: "committed" | "won" | "lost" | "callback" | null;
   qaScore: number | null;
   summary: string | null;
   coachingNote: string | null;
@@ -163,6 +163,7 @@ export type TeamRow = {
   calls: number;
   reviewed: number;
   won: number;
+  committed: number;
   lost: number;
   callback: number;
   avgQa: number | null;

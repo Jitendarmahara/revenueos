@@ -135,6 +135,7 @@ aircallRouter.get("/team", async (_req, res) => {
           calls: 0,
           reviewed: 0,
           won: 0,
+          committed: 0,
           lost: 0,
           callback: 0,
           qaSum: 0,
@@ -144,6 +145,7 @@ aircallRouter.get("/team", async (_req, res) => {
     row.calls++;
     if (c.reviewStatus === "done") row.reviewed++;
     if (c.outcome === "won") row.won++;
+    else if (c.outcome === "committed") row.committed++;
     else if (c.outcome === "lost") row.lost++;
     else if (c.outcome === "callback") row.callback++;
     if (c.qaScore != null) {
@@ -158,6 +160,7 @@ aircallRouter.get("/team", async (_req, res) => {
       calls: r.calls,
       reviewed: r.reviewed,
       won: r.won,
+      committed: r.committed,
       lost: r.lost,
       callback: r.callback,
       avgQa: r.qaCount ? Math.round(r.qaSum / r.qaCount) : null,
