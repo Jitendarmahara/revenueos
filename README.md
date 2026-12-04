@@ -19,6 +19,9 @@ Makes a human phone-sales team (like iSellForYou's closers) close more per hour.
   `deepseek-reasoner` for the review rubric)
 - **Telephony / transcripts:** Aircall API (calls + diarized transcription), swappable sandbox↔real via
   one env var. Live browser demo uses the Web Speech API; recordings are transcribed with Deepgram.
+- **In-dashboard calling:** the Aircall **Everywhere** widget (embedded Workspace) carries the call
+  audio inside the app, and the backend starts the call on that connected phone via the Aircall API —
+  so a call is one click from the leads queue, with no typing and no Aircall website.
 - **Realtime:** WebSocket (live call) + SSE (dashboard)
 
 ## Data sources — zero pre-seed
@@ -50,6 +53,31 @@ cd client && npm install && npm run dev   # http://localhost:5173
 ```
 Then click **Import from Aircall** → open the **Call reviews** and **Team** tabs.
 
+## Make & review a real call (in-dashboard, end to end)
+
+The call happens **inside the dashboard** — not on the Aircall website. Audio is carried by the
+embedded Aircall **Everywhere** widget; the backend starts the call on that connected phone via the
+Aircall API, so it's one click from the queue.
+
+**One-time Aircall setup (what you need):**
+1. An Aircall **user/agent** on the account, **assigned to an Aircall number**.
+2. **Call Recording enabled** on that number — no recording → no transcript → no AI review.
+3. In `server/.env`: `AIRCALL_API_ID`, `AIRCALL_API_TOKEN`, `AIRCALL_USER_ID`, `AIRCALL_NUMBER_ID`.
+4. You, signed in to the **Aircall phone in the dashboard** and set **Available**.
+
+**Each step:**
+1. Open the dashboard → **Call queue**. The phone panel sits at the top — sign in once (green dot =
+   *"Aircall phone connected"*). It stays connected as you switch tabs; a refresh reconnects silently.
+2. Click **Call** on a lead — one click, no typing. The call rings your phone and connects in-app.
+3. Talk, then hang up. Mute / hold / hang up are the widget's own in-call controls.
+4. The call reviews itself: open **Call reviews** → it appears with a **QA score** (evidence-backed
+   rubric) and an outcome read from the transcript.
+5. Outcome meaning: **➲ Committed** = the customer agreed on the call (a verbal yes, *not* money) ·
+   **Callback** = undecided / later · **Lost** = declined.
+6. On a **Committed** call, click **Mark as paid** once the payment is confirmed → it flips to
+   **✓ Won** and the revenue is booked. **Revenue moves only on this click** — a verbal yes never
+   counts as money, and the committed state waits (even if the customer hangs up) until you confirm.
+
 ## Test
 ```bash
 cd server && npm test           # unit tests: transcript classification, correlation, rubric roll-up
@@ -62,11 +90,14 @@ cd server && npm test           # unit tests: transcript classification, correla
 | `LEADS_ENDPOINT_URL` | sandbox leads endpoint |
 | `AIRCALL_API_BASE` | sandbox now; `https://api.aircall.io/v1` for real Aircall |
 | `AIRCALL_API_ID` / `AIRCALL_API_TOKEN` | Basic auth for real Aircall |
+| `AIRCALL_USER_ID` | the agent who places calls (one-click dial from the queue) |
+| `AIRCALL_NUMBER_ID` | the Aircall number the agent calls from |
 | `AIRCALL_WEBHOOK_TOKEN` | optional shared token to verify inbound webhooks |
 | `DEEPSEEK_API_KEY` | LLM key (gitignored) |
 
 ## Aircall review — how it works
-`call.ended` (webhook) **or** Import → fetch the call + transcript live → normalize utterances
+A live in-dashboard call (via `/aircall/review-live/:id`, which polls until the transcript lands),
+`call.ended` (webhook), **or** Import → fetch the call + transcript live → normalize utterances
 (`internal`→closer, `external`→customer) → correlate to a lead by phone/email (matched/ambiguous/
 unmatched) → classify (reviewable / voicemail / empty / one-sided) → for reviewable calls run the rubric
 (5 fixed criteria, each with a transcript quote; overall is a deterministic weighted roll-up) → attribute
@@ -83,4 +114,6 @@ marked `failed` and retried on the next import.
 6. ✅ Live SSE dashboard + Team view
 7. ✅ **Aircall review pipeline** (fetch → transcript → evidence rubric → closer attribution), unified
    across live / recording / Aircall sources
-8. ⏳ Deploy + Loom
+8. ✅ **In-dashboard calling** (Aircall Everywhere widget) — one-click dial from the queue, auto-review
+   on hang-up, and a **Committed → Mark as paid** split so revenue is booked only on confirmed payment
+9. ⏳ Deploy + Loom
