@@ -35,6 +35,7 @@ type Side = { ws: WebSocket; src: MediaStreamAudioSourceNode; node: AudioWorklet
 // One session capture, shared by every call; the per-call sockets live in `sides`.
 let session: Session | null = null;
 let sides: Side[] = [];
+let streamingCallId: string | null = null; // the call `sides` are currently streaming
 let onChange: (() => void) | null = null;
 
 function notify() {
@@ -83,9 +84,16 @@ export async function ensureLiveAudio(): Promise<void> {
   notify();
 }
 
-// Open the sockets and start streaming for this call, using the shared capture.
+// Open the sockets and start streaming for this call, using the shared capture. Idempotent per
+// call id: calling it twice for the same call is a no-op, but a NEW call always re-attaches — even
+// if the previous call never detached (a missed call_ended must not starve the next call of audio).
 export function attachLiveAudio(callId: string): void {
-  if (!session || sides.length) return; // not armed, or already streaming this call
+  if (!session) return; // not armed
+  if (sides.length) {
+    if (streamingCallId === callId) return; // already streaming this exact call
+    detachLiveAudio(); // stale streams from a call that never cleaned up — drop them and re-attach
+  }
+  streamingCallId = callId;
   const { ctx, customer, mic } = session;
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
 
@@ -127,6 +135,7 @@ export function detachLiveAudio(): void {
     }
   }
   sides = [];
+  streamingCallId = null;
 }
 
 // Full teardown: stop the shared capture (e.g. the closer ended the share, or logout).

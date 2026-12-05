@@ -25,7 +25,7 @@ export default function CallPanel({
   // Tracks the lead the closer just clicked Call on, read by the once-mounted widget listeners.
   const armedLeadRef = useRef<string | null>(null);
   armedLeadRef.current = armedLeadId ?? null;
-  const audioAttachedRef = useRef(false); // stream live audio once per call, not per widget event
+  const audioCallRef = useRef<string | null>(null); // the call we've attached audio for (not a bool, so a new call re-attaches)
   const readyRef = useRef(false);
   const [ready, setReady] = useState(false); // logged in
   const [needsLogin, setNeedsLogin] = useState(false); // confirmed signed out
@@ -63,11 +63,13 @@ export default function CallPanel({
         armedLeadRef.current = null;
       }
     };
-    // Start streaming the audio we grabbed on the Call click, once — the coach is bound by now.
+    // Start streaming the audio we grabbed on the Call click — attach once per call id (so a new
+    // call always re-attaches, even if the previous call's call_ended was missed).
     const streamAudioOnce = (c: any) => {
-      if (c?.call_id && !audioAttachedRef.current) {
-        audioAttachedRef.current = true;
-        attachLiveAudio(String(c.call_id));
+      const id = c?.call_id ? String(c.call_id) : "";
+      if (id && audioCallRef.current !== id) {
+        audioCallRef.current = id;
+        attachLiveAudio(id);
       }
     };
     phone.on("outgoing_call", (c) => {
@@ -92,7 +94,7 @@ export default function CallPanel({
       setShowPhone(false);
       setStatus(`Call ended (${c?.duration ?? 0}s) — fetching transcript & scoring…`);
       armedLeadRef.current = null;
-      audioAttachedRef.current = false;
+      audioCallRef.current = null;
       detachLiveAudio(); // stop this call's streams; keep the shared capture for the next call
       if (c?.call_id) {
         endCoach(String(c.call_id)); // close the live panel for this exact call

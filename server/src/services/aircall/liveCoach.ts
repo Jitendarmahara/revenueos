@@ -125,8 +125,11 @@ export async function onRealtimeUtterances(event: any): Promise<void> {
 // fragments of one turn, and let the models do the judging: Deepgram's endpointing decides where a
 // turn ends (speech_final / UtteranceEnd), and the LLM decides whether the turn is actually finished
 // and worth a line (it replies NONE if not). No hand-written "is this complete?" word-lists.
-const QUIET_GAP_MS = 250; // fire this long after the last fragment of a turn arrives
-const MAX_WAIT_MS = 1200; // ...but never sit longer than this, even through continuous speech
+// A natural mid-sentence pause is ~200–500ms; a real end-of-turn gap is longer. Wait past the
+// short pauses so one spoken thought isn't split into two fires (which then supersede each other).
+// Deepgram's UtteranceEnd (1s) still flushes a held turn the moment the speaker truly stops.
+const QUIET_GAP_MS = 650; // fire this long after the last fragment of a turn arrives
+const MAX_WAIT_MS = 2200; // ...but never sit longer than this, even through continuous speech
 
 export function feedUtterance(callId: string, role: "customer" | "closer", text: string): void {
   const session = sessions.get(String(callId));
@@ -135,6 +138,7 @@ export function feedUtterance(callId: string, role: "customer" | "closer", text:
   if (!clean) return;
   session.lastActivityAt = Date.now();
   session.transcript.push({ role, text: clean, ts: Date.now() });
+  emit("coach.audio", { callId: session.callId, role }); // UI cue: which side is actually being heard
   if (role !== "customer" || !/[a-z0-9]/i.test(clean)) return;
 
   // Just coalesce the fragments of this turn and let a quiet gap (or Deepgram's UtteranceEnd, or the
@@ -359,46 +363,64 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
   let signal: string | null = null; // the [TAG] the model leads with, shown as a cue chip
 
   const { llm, model } = fastLLM();
-  try {
-    for await (const delta of llm.stream({
-      system,
-      messages: [{ role: "user", content: user }],
-      model,
-      temperature: 0.6,
-      maxTokens: 300, // headroom: gpt-oss spends some of this "reasoning", so a short line never truncates
-    })) {
-      if (session.gen !== myGen) {
-        if (started) emit("coach.cancel", { callId: session.callId, id }); // don't leave a half card
-        return; // a newer turn superseded this one
-      }
-      full += delta;
-
-      if (!decided) {
-        holding += delta;
-        const trimmed = holding.trimStart();
-        const probe = trimmed.toUpperCase().replace(/[^A-Z]/g, "");
-        if (probe.length < 4 && "NONE".startsWith(probe)) continue; // still might be NONE
-        if (trimmed.startsWith("[") && !trimmed.includes("]")) continue; // wait for the full [TAG]
-        decided = true;
-        if (probe.startsWith("NONE")) {
-          if (mode === "opening") break; // opening always needs a line — fall back below
-          return; // silence beats filler
+  // Groq can drop a connection ("fetch failed") before a single token arrives. Retry once when
+  // nothing has been shown yet — a transient network blip must not silently eat the suggestion.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      for await (const delta of llm.stream({
+        system,
+        messages: [{ role: "user", content: user }],
+        model,
+        temperature: 0.6,
+        maxTokens: 300, // headroom so a short line (or the warm closing note) never truncates
+      })) {
+        if (session.gen !== myGen) {
+          if (started) emit("coach.cancel", { callId: session.callId, id }); // don't leave a half card
+          return; // a newer turn superseded this one
         }
-        // Peel off the leading [TAG] as the cue signal; stream only the spoken line.
-        const m = trimmed.match(/^\[([A-Z_]+)\]\s*/);
-        if (m) signal = m[1];
-        const body = m ? trimmed.slice(m[0].length) : trimmed;
-        started = true;
-        emit("coach.start", { callId: session.callId, leadId: session.leadId, id, signal });
-        if (body) emit("coach.token", { callId: session.callId, id, delta: body });
-        holding = "";
-      } else {
-        emit("coach.token", { callId: session.callId, id, delta });
+        full += delta;
+
+        if (!decided) {
+          holding += delta;
+          const trimmed = holding.trimStart();
+          const probe = trimmed.toUpperCase().replace(/[^A-Z]/g, "");
+          if (probe.length < 4 && "NONE".startsWith(probe)) continue; // still might be NONE
+          if (trimmed.startsWith("[") && !trimmed.includes("]")) continue; // wait for the full [TAG]
+          decided = true;
+          if (probe.startsWith("NONE")) {
+            if (mode === "opening") break; // opening always needs a line — fall back below
+            return; // silence beats filler
+          }
+          // Peel off the leading [TAG] as the cue signal; stream only the spoken line.
+          const m = trimmed.match(/^\[([A-Z_]+)\]\s*/);
+          if (m) signal = m[1];
+          const body = m ? trimmed.slice(m[0].length) : trimmed;
+          started = true;
+          emit("coach.start", { callId: session.callId, leadId: session.leadId, id, signal });
+          if (body) emit("coach.token", { callId: session.callId, id, delta: body });
+          holding = "";
+        } else {
+          emit("coach.token", { callId: session.callId, id, delta });
+        }
       }
+      streamError = false;
+      break; // finished cleanly
+    } catch (e: any) {
+      if (session.gen !== myGen) {
+        if (started) emit("coach.cancel", { callId: session.callId, id });
+        return; // superseded while erroring — let the newer turn own the card
+      }
+      console.error(`[liveCoach] stream ${session.callId} failed (attempt ${attempt}):`, e?.message ?? e);
+      if (started || attempt === 2) {
+        streamError = true;
+        break; // already showing tokens, or out of retries — fall through to the fallback
+      }
+      full = ""; // nothing shown yet: reset and try once more
+      holding = "";
+      decided = false;
+      signal = null;
+      await new Promise((r) => setTimeout(r, 120));
     }
-  } catch (e: any) {
-    streamError = true;
-    console.error(`[liveCoach] stream ${session.callId} failed:`, e?.message ?? e);
   }
 
   if (session.gen !== myGen) {
@@ -406,21 +428,27 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
     return;
   }
 
+  // A stream that threw gives only a truncated half-line — never finalize that frozen fragment.
+  // Replace it with a full universal line if one fits, otherwise drop the card cleanly.
+  if (streamError) {
+    if (mode !== "opening") {
+      const hit = lastCustomer ? matchPlaybook(lastCustomer, UNIVERSAL_PLAYBOOK) : null;
+      if (hit) {
+        if (!started) emit("coach.start", { callId: session.callId, leadId: session.leadId, id });
+        session.lastSuggestion = { source: "quick", text: hit.rebuttal };
+        emit("coach.done", { callId: session.callId, id, text: hit.rebuttal }); // overwrites the partial
+      } else if (started) {
+        emit("coach.cancel", { callId: session.callId, id }); // nothing solid to show -> remove it
+      }
+      return;
+    }
+    full = ""; // opening must still land — fall through to the canned opening below
+  }
+
   let text = clean(full.replace(/^\s*\[[A-Z_]+\]\s*/, "")); // drop the tag from the spoken line
   const isNone = text.toUpperCase().replace(/[^A-Z]/g, "") === "NONE" || !text;
   if (isNone) {
     if (mode !== "opening") {
-      // The LLM gave nothing. If it genuinely FAILED, drop to a universal line so the
-      // closer is never left hanging. If it chose silence (NONE), stay silent.
-      if (streamError && lastCustomer) {
-        const hit = matchPlaybook(lastCustomer, UNIVERSAL_PLAYBOOK);
-        if (hit) {
-          if (!started) emit("coach.start", { callId: session.callId, leadId: session.leadId, id });
-          session.lastSuggestion = { source: "quick", text: hit.rebuttal };
-          emit("coach.done", { callId: session.callId, id, text: hit.rebuttal });
-          return;
-        }
-      }
       if (started) emit("coach.cancel", { callId: session.callId, id }); // nothing to say -> remove the card
       return;
     }

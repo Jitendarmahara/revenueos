@@ -70,8 +70,10 @@ ensureSeeded()
   .finally(() => {
     server.listen(PORT, () => {
       console.log(`RevenueOS server on http://localhost:${PORT}`);
-      console.log(
-        `live copilot: ${process.env.GROQ_API_KEY ? `Groq (${process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b"})` : "DeepSeek"}`
-      );
+      const liveProvider =
+        (process.env.LIVE_LLM ?? "groq").toLowerCase() !== "deepseek" && process.env.GROQ_API_KEY
+          ? `Groq (${process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b"})`
+          : "DeepSeek (deepseek-chat)";
+      console.log(`live copilot: ${liveProvider}`);
     });
   });

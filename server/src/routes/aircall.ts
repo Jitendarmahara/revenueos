@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db.js";
 import { listCalls, startOutboundCall } from "../services/aircall/client.js";
 import { processAircallCall } from "../services/aircall/processor.js";
-import { getActiveLive, armLead, bindCall, bindInbound, endLiveSession } from "../services/aircall/liveCoach.js";
+import { getActiveLive, armLead, bindCall, bindInbound, endLiveSession, hasLiveSession } from "../services/aircall/liveCoach.js";
 import { emit } from "../services/events.js";
 
 export const aircallRouter = Router();
@@ -45,6 +45,19 @@ aircallRouter.post("/import", async (_req, res) => {
 // The call currently on air (if any) — lets a page refresh restore or hide the coach.
 aircallRouter.get("/live", (_req, res) => {
   res.json(getActiveLive());
+});
+
+// Does a coach session still exist for this call? The panel polls this so it self-heals shut if the
+// coach.ended event was ever lost in transit (e.g. an SSE reconnect while the call was hanging up).
+aircallRouter.get("/coach/alive/:callId", (req, res) => {
+  res.json({ alive: hasLiveSession(String(req.params.callId)) });
+});
+
+// Nudge every open dashboard to re-fetch the board (e.g. after a lead's details were edited
+// out-of-band) — the client refreshes on call.update.
+aircallRouter.post("/refresh-board", (_req, res) => {
+  emit("call.update", { reason: "refresh" });
+  res.json({ ok: true });
 });
 
 // The closer clicked Call on a lead — arm the coach so the matching call (and only it)

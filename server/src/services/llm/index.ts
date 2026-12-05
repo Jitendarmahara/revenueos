@@ -37,7 +37,10 @@ export function getLLM(): LLM {
 // short whisper lines in a fraction of DeepSeek's latency; fall back to DeepSeek with no key.
 let _fast: LLM | null = null;
 export function fastLLM(): { llm: LLM; model: string } {
-  if (process.env.GROQ_API_KEY) {
+  // LIVE_LLM=deepseek forces the reliable DeepSeek path (slower first token, no dropped streams);
+  // otherwise use Groq when its key is set (lowest latency).
+  const useGroq = (process.env.LIVE_LLM ?? "groq").toLowerCase() !== "deepseek" && !!process.env.GROQ_API_KEY;
+  if (useGroq) {
     if (!_fast)
       _fast = new OpenAICompatLLM({
         label: "Groq",
