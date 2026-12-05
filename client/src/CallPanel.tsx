@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import AircallWorkspace from "aircall-everywhere";
-import { reviewLiveCall, dialNumber } from "./lib/api";
+import { reviewLiveCall, dialNumber, bindCoach, endCoach, inboundCoach } from "./lib/api";
 
 export default function CallPanel({
   active = true,
   dialTo,
   onDialed,
+  armedLeadId,
 }: {
   active?: boolean;
   dialTo?: string | null;
   onDialed?: () => void;
+  armedLeadId?: string | null;
 }) {
   const phoneRef = useRef<AircallWorkspace | null>(null);
+  // Tracks the lead the closer just clicked Call on, read by the once-mounted widget listeners.
+  const armedLeadRef = useRef<string | null>(null);
+  armedLeadRef.current = armedLeadId ?? null;
   const readyRef = useRef(false);
   const [ready, setReady] = useState(false); // logged in
   const [needsLogin, setNeedsLogin] = useState(false); // confirmed signed out
@@ -39,20 +44,38 @@ export default function CallPanel({
         setNeedsLogin(true);
       },
     });
+    // Bind this exact call to the armed lead so the coach activates for it (and only it).
+    // Fire on whichever widget event first carries the call id.
+    const bindIfArmed = (c: any) => {
+      if (c?.call_id && armedLeadRef.current) {
+        bindCoach(String(c.call_id), armedLeadRef.current);
+        armedLeadRef.current = null;
+      }
+    };
     phone.on("outgoing_call", (c) => {
       setOnCall(true);
       setStatus(`Dialing ${c?.to ?? ""}…`);
+      bindIfArmed(c);
     });
-    phone.on("outgoing_answered", () => setStatus("Connected — call in progress"));
+    phone.on("outgoing_answered", (c) => {
+      setStatus("Connected — call in progress");
+      bindIfArmed(c);
+    });
     phone.on("incoming_call", (c) => {
       setOnCall(true);
       setStatus(`Incoming from ${c?.from ?? ""}`);
+      // Open the coach for the caller the moment it rings, so the suggestion is up on pickup.
+      if (c?.call_id) inboundCoach(String(c.call_id), String(c?.from ?? ""));
     });
     phone.on("call_ended", (c) => {
       setOnCall(false);
       setShowPhone(false);
       setStatus(`Call ended (${c?.duration ?? 0}s) — fetching transcript & scoring…`);
-      if (c?.call_id) reviewLiveCall(c.call_id).catch(() => {});
+      armedLeadRef.current = null;
+      if (c?.call_id) {
+        endCoach(String(c.call_id)); // close the live panel for this exact call
+        reviewLiveCall(c.call_id).catch(() => {});
+      }
     });
     phoneRef.current = phone;
 

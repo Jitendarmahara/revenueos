@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import CallPanel from "./CallPanel";
+import LiveCoach from "./LiveCoach";
 import {
   getLeads,
   getMetrics,
@@ -8,6 +9,7 @@ import {
   getTeam,
   importAircall,
   markPaid,
+  armCoach,
   getConfig,
   fireEvent,
   API_BASE,
@@ -51,6 +53,7 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [sandbox, setSandbox] = useState(false);
   const [pendingDial, setPendingDial] = useState<string | null>(null);
+  const [armedLeadId, setArmedLeadId] = useState<string | null>(null);
 
   useEffect(() => {
     getConfig().then((c) => setSandbox(c.sandbox)).catch(() => {});
@@ -121,6 +124,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen px-5 py-8 sm:px-8">
+      <LiveCoach />
       <div className="mx-auto max-w-6xl">
         <header className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -224,7 +228,12 @@ export default function App() {
             </div>
 
             {/* Mounted once for the whole app so switching tabs never reloads the Aircall phone. */}
-            <CallPanel active={tab === "queue"} dialTo={pendingDial} onDialed={() => setPendingDial(null)} />
+            <CallPanel
+              active={tab === "queue"}
+              dialTo={pendingDial}
+              onDialed={() => setPendingDial(null)}
+              armedLeadId={armedLeadId}
+            />
 
             {tab === "completed" && (
               <ul className="space-y-2">
@@ -372,7 +381,11 @@ export default function App() {
                       </div>
                     </div>
                     <button
-                      onClick={() => setPendingDial(l.customer.phone)}
+                      onClick={() => {
+                        armCoach(l.id);
+                        setArmedLeadId(l.id);
+                        setPendingDial(l.customer.phone);
+                      }}
                       disabled={!l.customer.phone}
                       className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-40"
                     >

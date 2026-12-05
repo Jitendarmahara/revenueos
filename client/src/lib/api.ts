@@ -202,6 +202,57 @@ export async function reviewLiveCall(callId: number | string): Promise<void> {
   await fetch(`${API_BASE}/aircall/review-live/${callId}`, { method: "POST" });
 }
 
+// The call currently on air (null if none) — so the coach banner only shows during a live call.
+export type ActiveLive = {
+  callId: string;
+  leadId: string | null;
+  customerName: string;
+  detail?: string;
+  direction?: "inbound" | "outbound";
+  suggestion: { source: "quick" | "ai"; text: string } | null;
+} | null;
+
+export async function getActiveLive(): Promise<ActiveLive> {
+  const r = await fetch(`${API_BASE}/aircall/live`);
+  return r.json();
+}
+
+// Tell the coach which lead we're about to call, so only that call activates it, with context.
+export async function armCoach(leadId: string): Promise<void> {
+  await fetch(`${API_BASE}/aircall/coach/arm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ leadId }),
+  }).catch(() => {});
+}
+
+// The widget gives us the real call id the moment it dials — bind it to the lead directly.
+export async function bindCoach(callId: string, leadId: string): Promise<void> {
+  await fetch(`${API_BASE}/aircall/coach/bind`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ callId, leadId }),
+  }).catch(() => {});
+}
+
+// Inbound callback: tell the coach who's ringing in so it opens with their context.
+export async function inboundCoach(callId: string, from: string): Promise<void> {
+  await fetch(`${API_BASE}/aircall/coach/inbound`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ callId, from }),
+  }).catch(() => {});
+}
+
+// End the coach session from the widget on hang-up, using the same call id we bound with.
+export async function endCoach(callId: string): Promise<void> {
+  await fetch(`${API_BASE}/aircall/coach/end`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ callId }),
+  }).catch(() => {});
+}
+
 export type Config = { sandbox: boolean };
 export async function getConfig(): Promise<Config> {
   const r = await fetch(`${API_BASE}/config`);
