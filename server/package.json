@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "seed": "tsx src/seed.ts",
+    "webhook": "tsx src/scripts/webhook.ts",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio"

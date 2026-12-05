@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db.js";
 import { listCalls, startOutboundCall } from "../services/aircall/client.js";
 import { processAircallCall } from "../services/aircall/processor.js";
+import { getActiveLive, armLead, bindCall, bindInbound, endLiveSession } from "../services/aircall/liveCoach.js";
 import { emit } from "../services/events.js";
 
 export const aircallRouter = Router();
@@ -39,6 +40,62 @@ aircallRouter.post("/import", async (_req, res) => {
   }
 
   emit("call.update", { importComplete: true });
+});
+
+// The call currently on air (if any) — lets a page refresh restore or hide the coach.
+aircallRouter.get("/live", (_req, res) => {
+  res.json(getActiveLive());
+});
+
+// The closer clicked Call on a lead — arm the coach so the matching call (and only it)
+// activates with this lead's full context.
+aircallRouter.post("/coach/arm", async (req, res) => {
+  const leadId = String(req.body?.leadId ?? "");
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    include: { order: { include: { customer: true } } },
+  });
+  if (!lead) return res.status(404).json({ error: "lead not found" });
+  armLead(leadId, lead.order.customer.phone);
+  res.json({ ok: true });
+});
+
+// The widget knows the real call id the instant it dials — bind it to the lead directly.
+aircallRouter.post("/coach/bind", async (req, res) => {
+  const callId = String(req.body?.callId ?? "").trim();
+  const leadId = String(req.body?.leadId ?? "").trim();
+  if (!callId || !leadId) return res.status(400).json({ error: "callId and leadId required" });
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  if (!lead) return res.status(404).json({ error: "lead not found" });
+  console.log(`[coach] bind call=${callId} lead=${leadId}`);
+  try {
+    await bindCall(callId, leadId);
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(500).json({ error: String(e?.message ?? e) });
+  }
+});
+
+// Inbound callback: the widget reports an incoming call id + caller number -> open the coach
+// with that caller's context so the suggestion is ready as the closer picks up.
+aircallRouter.post("/coach/inbound", async (req, res) => {
+  const callId = String(req.body?.callId ?? "").trim();
+  const from = String(req.body?.from ?? "").trim();
+  if (!callId) return res.status(400).json({ error: "callId required" });
+  try {
+    await bindInbound(callId, from);
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(500).json({ error: String(e?.message ?? e) });
+  }
+});
+
+// End the live coach for a call on hang-up (from the widget, using the id it bound with).
+aircallRouter.post("/coach/end", (req, res) => {
+  const callId = String(req.body?.callId ?? "").trim();
+  if (!callId) return res.status(400).json({ error: "callId required" });
+  endLiveSession(callId);
+  res.json({ ok: true });
 });
 
 // Place a real outbound call from the configured agent's Aircall Workspace.

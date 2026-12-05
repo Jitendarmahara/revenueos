@@ -3,6 +3,7 @@ import { ingestOrder } from "../ingest/ingest.js";
 import { mapIsfyLead } from "../ingest/sources/isfy.js";
 import { randomOrder } from "../ingest/sources/mock.js";
 import { processAircallCall } from "../services/aircall/processor.js";
+import { onRealtimeUtterances, endLiveSession, prewarmFromCall } from "../services/aircall/liveCoach.js";
 
 export const webhooksRouter = Router();
 
@@ -16,14 +17,35 @@ webhooksRouter.post("/aircall", async (req, res) => {
     return res.status(401).json({ error: "invalid webhook token" });
   }
 
+  const kind = String(event.event ?? "");
+  if (kind) console.log(`[webhook] aircall event: ${kind} call=${event?.data?.id ?? event?.data?.call?.id ?? "?"}`);
+
+  // Live path: utterances stream in during the call -> feed the copilot, suggest in real time.
+  if (/realtime_transcription/i.test(kind)) {
+    res.status(200).json({ ok: true, received: kind });
+    onRealtimeUtterances(event).catch((e: any) =>
+      console.error(`[webhook] realtime failed:`, e?.message ?? e)
+    );
+    return;
+  }
+
   const callId = event?.data?.id;
   if (!callId) return res.status(400).json({ error: "no call id in event" });
 
   res.status(200).json({ ok: true, received: event.event ?? "unknown", callId });
 
-  // Only call.ended means the transcript is ready; ignore call.created.
-  const kind = String(event.event ?? "");
-  if (!event.event || /call\.ended|transcription/i.test(kind)) {
+  // call.created: activate the coach only if this call matches a lead armed from the dashboard.
+  if (/call\.created/i.test(kind)) {
+    void prewarmFromCall(String(callId), event?.data?.direction, event?.data?.raw_digits);
+    return;
+  }
+
+  // call.ended: free the live session. Only review calls the copilot actually ran (our own
+  // dashboard calls) — this is a shared production account, so reviewing every call.ended would
+  // flood the board with the whole team's traffic. Our demo calls are reviewed via the widget's
+  // call_ended -> reviewLiveCall path instead.
+  const wasCoached = /call\.(ended|hungup)/i.test(kind) ? endLiveSession(String(callId)) : false;
+  if (!event.event || wasCoached) {
     try {
       await processAircallCall(callId);
     } catch (e: any) {
