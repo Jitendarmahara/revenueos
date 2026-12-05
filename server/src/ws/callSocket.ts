@@ -13,7 +13,13 @@ type NudgeLog = { source: "playbook" | "llm"; trigger?: string; text: string; ts
 type Item = { title: string; qty: number; price: number };
 
 export function attachCallSocket(server: Server) {
-  const wss = new WebSocketServer({ server, path: "/ws/call" });
+  // noServer + path-routed upgrade so multiple socket servers can share one HTTP server
+  // without one aborting the other's handshakes.
+  const wss = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    if (new URL(req.url ?? "", "http://localhost").pathname !== "/ws/call") return;
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  });
 
   wss.on("connection", async (ws, req) => {
     const url = new URL(req.url ?? "", "http://localhost");

@@ -9,6 +9,7 @@ streamRouter.get("/", (req, res) => {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
     Connection: "keep-alive",
+    "X-Accel-Buffering": "no", // tell proxies (cloudflared/nginx) NOT to buffer — stream tokens live
   });
   res.flushHeaders();
   res.write(`event: hello\ndata: {"ok":true}\n\n`);

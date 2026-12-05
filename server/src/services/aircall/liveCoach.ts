@@ -4,7 +4,7 @@ import { getCall } from "./client.js";
 import { matchLeadForCall, normalizePhone, phoneMatch } from "../correlation.js";
 import { matchPlaybook, UNIVERSAL_PLAYBOOK, type Objection } from "../nudge.js";
 import { nudgeMessages } from "../prompts.js";
-import { getLLM, MODELS } from "../llm/index.js";
+import { fastLLM } from "../llm/index.js";
 import type { LeadType } from "../scoring.js";
 
 // One in-flight call. Built once (lead + playbook loaded), then fed utterances live.
@@ -25,7 +25,11 @@ type Session = {
   gen: number; // bumps on each new customer turn so a stale stream self-cancels
   opened: boolean;
   lastSuggestion: { source: "quick" | "ai"; text: string } | null;
+  recentLines: string[]; // AI lines already suggested this call — to avoid repeating them
   lastActivityAt: number;
+  pending: string; // customer phrases coalesced while they keep talking
+  pendingSince: number; // when the current pending thought began (0 = none)
+  debounce: ReturnType<typeof setTimeout> | null; // fires one suggestion on a pause OR a hard cap
 };
 
 const sessions = new Map<string, Session>();
@@ -113,9 +117,72 @@ export async function onRealtimeUtterances(event: any): Promise<void> {
   }
 }
 
+// A single live utterance from our own transcription (browser audio -> Deepgram streaming).
+// This is the exact seam the Aircall realtime webhook would have driven: push the line into
+// the open session and, when it's the customer, generate the next copilot suggestion. The
+// call must already be bound (opened from the dashboard), so stray audio can't start a coach.
+// Timing is mechanical only — no rules about what the words mean. We briefly coalesce the STT
+// fragments of one turn, and let the models do the judging: Deepgram's endpointing decides where a
+// turn ends (speech_final / UtteranceEnd), and the LLM decides whether the turn is actually finished
+// and worth a line (it replies NONE if not). No hand-written "is this complete?" word-lists.
+const QUIET_GAP_MS = 250; // fire this long after the last fragment of a turn arrives
+const MAX_WAIT_MS = 1200; // ...but never sit longer than this, even through continuous speech
+
+export function feedUtterance(callId: string, role: "customer" | "closer", text: string): void {
+  const session = sessions.get(String(callId));
+  if (!session) return;
+  const clean = text.trim();
+  if (!clean) return;
+  session.lastActivityAt = Date.now();
+  session.transcript.push({ role, text: clean, ts: Date.now() });
+  if (role !== "customer" || !/[a-z0-9]/i.test(clean)) return;
+
+  // Just coalesce the fragments of this turn and let a quiet gap (or Deepgram's UtteranceEnd, or the
+  // cap) release it — no word-level judgement here. The LLM gets the full labelled transcript and
+  // decides whether the turn is really finished, whether it's just the closer echoing back, and
+  // whether a line even helps (else it replies NONE).
+  session.pending = session.pending ? `${session.pending} ${clean}` : clean;
+  if (!session.pendingSince) session.pendingSince = Date.now();
+  if (session.debounce) clearTimeout(session.debounce);
+  const elapsed = Date.now() - session.pendingSince;
+  session.debounce = setTimeout(() => firePending(session), Math.max(0, Math.min(QUIET_GAP_MS, MAX_WAIT_MS - elapsed)));
+}
+
+// Deepgram marks a real turn boundary (~1s gap after the last word). If a still-open thought is
+// waiting, fire it now instead of sitting until the cap — the customer has clearly stopped.
+export function flushTurn(callId: string, role: "customer" | "closer"): void {
+  if (role !== "customer") return;
+  const session = sessions.get(String(callId));
+  if (!session || !session.pending.trim()) return;
+  if (session.debounce) clearTimeout(session.debounce);
+  firePending(session);
+}
+
+function firePending(session: Session): void {
+  const said = session.pending.trim();
+  session.pending = "";
+  session.pendingSince = 0;
+  session.debounce = null;
+  if (said) {
+    console.log(`[coach] generating on customer: ${said}`);
+    void generateLine(session, "reply", said); // bumps gen, superseding any stream in flight
+  }
+}
+
+// Whether a coach is live for this call — lets the audio bridge drop audio for a call that
+// wasn't started from the dashboard.
+export function hasLiveSession(callId: string): boolean {
+  return sessions.has(String(callId));
+}
+
 export function endLiveSession(callId: string): boolean {
   const id = String(callId);
-  const existed = sessions.has(id);
+  const session = sessions.get(id);
+  if (session) {
+    if (session.debounce) clearTimeout(session.debounce);
+    session.gen++; // cancel any suggestion still streaming
+  }
+  const existed = !!session;
   if (existed) emit("coach.ended", { callId: id });
   if (activeCallId === id) activeCallId = null;
   sessions.delete(id);
@@ -203,11 +270,20 @@ async function ensureSession(
     gen: 0,
     opened: false,
     lastSuggestion: null,
+    recentLines: [],
     lastActivityAt: Date.now(),
+    pending: "",
+    pendingSince: 0,
+    debounce: null,
   };
   sessions.set(callId, session);
+  const prevActive = activeCallId;
   activeCallId = callId;
   emit("coach.active", { callId, leadId, customerName, detail, direction, playbookSize: playbook.length });
+  // A closer is only ever on ONE call, so a new call supersedes any previous session — otherwise a
+  // stale/aborted attempt keeps generating until the idle sweep. The panel already switched on the
+  // coach.active above, so the superseded call's coach.ended is ignored by the client (no flicker).
+  if (prevActive && prevActive !== callId) endLiveSession(prevActive);
   // Give the closer their opening line the moment the call connects — before the customer speaks.
   session.opened = true;
   void generateLine(session, "opening");
@@ -272,6 +348,7 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
     upsell: session.upsell,
     recentTranscript: recent,
     lastCustomer,
+    avoid: session.recentLines.slice(-3),
   });
 
   let full = "";
@@ -279,30 +356,41 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
   let decided = false;
   let started = false;
   let streamError = false;
+  let signal: string | null = null; // the [TAG] the model leads with, shown as a cue chip
 
+  const { llm, model } = fastLLM();
   try {
-    for await (const delta of getLLM().stream({
+    for await (const delta of llm.stream({
       system,
       messages: [{ role: "user", content: user }],
-      model: MODELS.fast,
-      temperature: 0.7,
-      maxTokens: 70,
+      model,
+      temperature: 0.6,
+      maxTokens: 300, // headroom: gpt-oss spends some of this "reasoning", so a short line never truncates
     })) {
-      if (session.gen !== myGen) return; // a newer turn superseded this one
+      if (session.gen !== myGen) {
+        if (started) emit("coach.cancel", { callId: session.callId, id }); // don't leave a half card
+        return; // a newer turn superseded this one
+      }
       full += delta;
 
       if (!decided) {
         holding += delta;
-        const probe = holding.trimStart().toUpperCase().replace(/[^A-Z]/g, "");
+        const trimmed = holding.trimStart();
+        const probe = trimmed.toUpperCase().replace(/[^A-Z]/g, "");
         if (probe.length < 4 && "NONE".startsWith(probe)) continue; // still might be NONE
+        if (trimmed.startsWith("[") && !trimmed.includes("]")) continue; // wait for the full [TAG]
         decided = true;
         if (probe.startsWith("NONE")) {
           if (mode === "opening") break; // opening always needs a line — fall back below
           return; // silence beats filler
         }
+        // Peel off the leading [TAG] as the cue signal; stream only the spoken line.
+        const m = trimmed.match(/^\[([A-Z_]+)\]\s*/);
+        if (m) signal = m[1];
+        const body = m ? trimmed.slice(m[0].length) : trimmed;
         started = true;
-        emit("coach.start", { callId: session.callId, leadId: session.leadId, id });
-        emit("coach.token", { callId: session.callId, id, delta: holding });
+        emit("coach.start", { callId: session.callId, leadId: session.leadId, id, signal });
+        if (body) emit("coach.token", { callId: session.callId, id, delta: body });
         holding = "";
       } else {
         emit("coach.token", { callId: session.callId, id, delta });
@@ -313,9 +401,12 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
     console.error(`[liveCoach] stream ${session.callId} failed:`, e?.message ?? e);
   }
 
-  if (session.gen !== myGen) return;
+  if (session.gen !== myGen) {
+    if (started) emit("coach.cancel", { callId: session.callId, id });
+    return;
+  }
 
-  let text = clean(full);
+  let text = clean(full.replace(/^\s*\[[A-Z_]+\]\s*/, "")); // drop the tag from the spoken line
   const isNone = text.toUpperCase().replace(/[^A-Z]/g, "") === "NONE" || !text;
   if (isNone) {
     if (mode !== "opening") {
@@ -330,7 +421,7 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
           return;
         }
       }
-      if (started) emit("coach.done", { callId: session.callId, id, text: "" });
+      if (started) emit("coach.cancel", { callId: session.callId, id }); // nothing to say -> remove the card
       return;
     }
     text = session.direction === "outbound"
@@ -340,6 +431,9 @@ async function generateLine(session: Session, mode: "opening" | "reply", lastCus
 
   if (!started) emit("coach.start", { callId: session.callId, leadId: session.leadId, id });
   session.lastSuggestion = { source: "ai", text };
+  session.recentLines.push(text); // remembered so the next turns don't repeat this line
+  if (session.recentLines.length > 6) session.recentLines.shift();
+  console.log(`[coach] → [${signal ?? "-"}] ${text}`);
   emit("coach.done", { callId: session.callId, id, text });
 }
 

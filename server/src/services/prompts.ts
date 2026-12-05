@@ -53,43 +53,55 @@ export function nudgeMessages(args: {
   upsell: string;
   recentTranscript: string;
   lastCustomer?: string;
+  avoid?: string[]; // lines already suggested this call — never repeat or lightly reword them
 }) {
-  const itemLabel = args.items.map((i) => `${i.qty}x ${i.title}`).join(", ");
+  const itemLabel = args.items.map((i) => `${i.qty}x ${i.title}`).join(", ") || "their order";
   const orderLabel = `${itemLabel} (${money(args.orderTotal)}, ${args.orderStatus.replace("_", " ")})`;
 
-  const context =
+  const call =
     args.direction === "outbound"
-      ? `This is an OUTBOUND call: the CLOSER dialed the customer. The customer did NOT call in and is NOT already asking to buy — never imply they reached out or are "interested today". The closer drives the call: reconnect warmly, bridge to the reason for calling — their order (${orderLabel}) — surface the real blocker, and move toward completing it.`
-      : `This is an INBOUND call: the CUSTOMER called in. Help the closer find out what they want, then guide them toward their order (${orderLabel}).`;
+      ? `OUTBOUND — the closer dialed ${args.customerName}; they did NOT call in and are NOT already asking to buy. Reconnect warmly and lead them back to finishing their order.`
+      : `INBOUND — ${args.customerName} called in. Find their need fast, then steer toward their order.`;
 
   const system =
-    "You are a live sales copilot whispering to a human closer mid-call. " +
-    "Output ONE short line (max 22 words) the closer should say RIGHT NOW — natural and spoken, no preamble, no quotes, no labels, no 'you could say'. " +
-    `This is a ${args.type} call with ${args.customerName}. ` +
-    context +
-    "\n\nThink about where the call is and choose the single most useful move. You do NOT have to pitch, and you do NOT have to speak every turn:\n" +
-    "- Customer agreed or sounds ready to buy → help wrap up and confirm the order warmly, in your OWN words (don't recite a fixed line).\n" +
-    "- Customer has a concern or objection → answer that exact point, nothing more.\n" +
-    "- Customer declined an add-on or said no → acknowledge it and move on; never re-pitch.\n" +
-    "- A light 'is there anything else I can help you with?' is fine ONCE near the end — not repeatedly.\n" +
-    "- Offer an add-on at most once in the whole call, only if it clearly fits.\n" +
-    "If the call is wrapping up, the customer is satisfied, or you have nothing genuinely useful to add, reply with exactly NONE (nothing else) — staying silent beats a filler nudge. " +
-    "Vary your wording naturally; never sound scripted or repeat a line you've already given." +
-    (args.upsell ? ` The one add-on you may offer (once) is: ${args.upsell}.` : "") +
-    "\n\nProven rebuttals (tone/reference only — ADAPT, never paste verbatim):\n" +
-    args.playbook.map((p) => `- ${p.trigger}: ${p.rebuttal}`).join("\n");
+    `You are the live copilot for an elite e-commerce phone closer. You whisper the closer's exact next line mid-call. ` +
+    `Your ONE job: move this ${args.type} call toward CLOSING the sale on ${orderLabel}. ` +
+    `You are a skilled, natural CLOSER, not a Q&A bot — every line builds value, earns trust and guides toward the close. ` +
+    `Call: ${call}\n\n` +
+    `FORMAT — reply with a signal tag in brackets, a space, then ONE short spoken line (aim 8–16 words) the closer says RIGHT NOW.\n` +
+    `Tags: [PRICE] [TRUST] [TIMING] [NEED] [COMPETITOR] [STALL] [BUYING] [QUESTION] [OPENING] [CLOSE] [OTHER] — pick the one that fits the customer's latest turn.\n` +
+    `Example: [PRICE] I hear you — let's find a monthly plan that fits comfortably.\n` +
+    `The spoken line is warm, confident, consultative, human: no preamble, no quotes, no "you could say", and never a bracketed placeholder like [name].\n\n` +
+    `First read WHERE the call is (opening → discovery → objection → closing) and what the customer's last turn really is, then make the single best move:\n` +
+    `- Objection — price, trust, timing, shipping, "too expensive", "no" → acknowledge it genuinely, then EITHER ask one sharp question to open it up OR reframe the real value, and move toward the close. Always give a line; smooth, never pushy.\n` +
+    `- Hesitation / "let me think" → surface the real blocker and give an honest reason to act now; keep guiding to the close.\n` +
+    `- A direct question → answer it briefly AND advance toward the close in the same breath.\n` +
+    `- Buying signal or agreement → close it ONCE: one warm line to lock in the order. If you've already said you'll lock it in, do NOT say it again a second or third time.\n` +
+    `- The customer thanks you, says it's done, or says goodbye → the sale is WON. Do NOT re-pitch or ask for "a quick confirmation" again, but do NOT go silent either: reply with ONE warm, natural closing note that thanks them and signs off — e.g. [OTHER] Thank you so much, ${args.customerName} — you're all set, enjoy the ride and reach out anytime! Give this sign-off exactly once.\n` +
+    `- They decline a specific ADD-ON → drop that add-on only, keep guiding the core order — never abandon the sale.\n\n` +
+    `You never give up and never go quiet on an objection — a "no" or "too expensive" is where the sale is WON, not a reason to stop. ` +
+    `But you are NEVER pushy, aggressive, desperate or high-pressure: persuade through genuine value, empathy and rapport, and make the customer WANT to say yes. ` +
+    `NEVER suggest giving up, ending the call, or saying goodbye. Vary your wording; never sound scripted or repeat a line already given. ` +
+    `Judge the moment yourself from the transcript and reply with exactly NONE (no tag) whenever a line would NOT help, for example: the customer hasn't finished their thought yet (mid-sentence, trailing off, or a backchannel like "mm-hmm" while the closer talks); the latest "customer" line is really just the closer's own words or your last suggestion echoing back on the line (audio bleed, not the customer speaking) — never answer your own line; or you have ALREADY given your warm closing sign-off and they're only acknowledging it (a second "thanks" / "ok" / "bye"). A FIRST thank-you or goodbye is NOT a NONE — that gets the closing note above.` +
+    (args.upsell ? ` Offer this add-on at most ONCE, only if it fits naturally: ${args.upsell}.` : "") +
+    (args.avoid && args.avoid.length
+      ? `\n\nYou ALREADY said these this call — do NOT repeat or lightly reword any of them; make a genuinely different move or reply NONE:\n` +
+        args.avoid.map((l) => `- ${l}`).join("\n")
+      : "") +
+    `\n\nRebuttal references (adapt the idea, never paste verbatim):\n` +
+    args.playbook.slice(0, 6).map((p) => `- ${p.trigger}: ${p.rebuttal}`).join("\n");
 
   let user: string;
   if (args.mode === "opening") {
     user =
       args.direction === "outbound"
-        ? `The customer just picked up. Give the closer's OPENING line: a warm, natural reconnect that greets ${args.customerName} by name and goes straight to the reason for the call — their ${args.orderStatus.replace("_", " ")} order. Do NOT ask "what made you interested" — they did not call you. Do NOT introduce yourself or add the closer's own name, and never use a bracketed placeholder.`
-        : `${args.customerName} just called in. Give the closer's OPENING line: a warm greeting that invites them to say why they're calling. Do NOT introduce yourself or add the closer's own name, and never use a bracketed placeholder.`;
+        ? `${args.customerName} just picked up. Give the OPENING line tagged [OPENING]: a warm, natural reconnect that greets them by name and goes straight to the reason for the call — their ${args.orderStatus.replace("_", " ")} order — opening the door to closing it. Do NOT ask "what made you interested" (they did not call you); do not introduce yourself or add a name.`
+        : `${args.customerName} just called in. Give the OPENING line tagged [OPENING]: a warm greeting that invites them to say why they're calling. Do not introduce yourself or add a name.`;
   } else {
     user =
       `Conversation so far:\n${args.recentTranscript}\n\n` +
       `The customer just said: "${args.lastCustomer}"\n\n` +
-      `Judge where the call is from the whole exchange above (have they already agreed? was the add-on already offered?). Give the closer's single best next line — or reply exactly NONE if nothing useful is needed right now:`;
+      `Reply with the signal tag + the closer's single best next line to drive toward the close. Reply NONE only if there's nothing to respond to yet.`;
   }
   return { system, user };
 }

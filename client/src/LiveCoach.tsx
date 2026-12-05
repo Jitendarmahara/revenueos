@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { API_BASE, getActiveLive } from "./lib/api";
 
-type Item = { key: number; source: "quick" | "ai"; text: string; streaming: boolean; aiStarted: boolean };
+type Item = { key: number; source: "quick" | "ai"; text: string; streaming: boolean; aiStarted: boolean; signal?: string | null };
 
-const CAP = 8; // keep the last few turns in view
+// The cue type the model tagged the turn with — shown as a small chip so the closer gets
+// instant orientation (what kind of moment this is) before reading the line.
+const SIGNAL: Record<string, { label: string; cls: string }> = {
+  PRICE: { label: "Price", cls: "bg-amber-500/15 text-amber-300" },
+  TRUST: { label: "Trust", cls: "bg-amber-500/15 text-amber-300" },
+  TIMING: { label: "Timing", cls: "bg-amber-500/15 text-amber-300" },
+  NEED: { label: "Needs fit", cls: "bg-sky-500/15 text-sky-300" },
+  COMPETITOR: { label: "Competitor", cls: "bg-amber-500/15 text-amber-300" },
+  STALL: { label: "Stalling", cls: "bg-orange-500/15 text-orange-300" },
+  BUYING: { label: "Buying signal", cls: "bg-emerald-500/15 text-emerald-300" },
+  QUESTION: { label: "Question", cls: "bg-sky-500/15 text-sky-300" },
+  OPENING: { label: "Opening", cls: "bg-neutral-500/20 text-neutral-300" },
+  CLOSE: { label: "Close now", cls: "bg-emerald-500/15 text-emerald-300" },
+};
+
+const CAP = 4; // keep only the last few turns in view — not a wall of lines
 const cap = (a: Item[]) => (a.length > CAP ? a.slice(a.length - CAP) : a);
 
 // A side panel that opens when a call starts and streams coaching one turn at a time,
@@ -17,6 +32,7 @@ export default function LiveCoach() {
   const [direction, setDirection] = useState<"inbound" | "outbound" | "">("");
   const [items, setItems] = useState<Item[]>([]);
   const keyRef = useRef(0);
+  const activeCallRef = useRef<string | null>(null); // only react to the call that's actually on air
   const aiIdRef = useRef<string | null>(null);
   const aiCardRef = useRef<number | null>(null); // card the current AI stream writes into
   const pendingQuickRef = useRef<number | null>(null); // quick card awaiting a possible AI upgrade
@@ -30,6 +46,7 @@ export default function LiveCoach() {
     getActiveLive()
       .then((live) => {
         if (!live) return;
+        activeCallRef.current = live.callId ?? null;
         setActive(true);
         setWho(live.customerName);
         setDetail(live.detail ?? "");
@@ -52,6 +69,7 @@ export default function LiveCoach() {
 
     es.addEventListener("coach.active", (e) => {
       const { data } = JSON.parse((e as MessageEvent).data);
+      activeCallRef.current = data.callId ?? null; // this call owns the panel now
       setActive(true);
       setWho(data.customerName);
       setDetail(data.detail ?? "");
@@ -59,14 +77,21 @@ export default function LiveCoach() {
       reset();
     });
 
-    es.addEventListener("coach.ended", () => {
+    es.addEventListener("coach.ended", (e) => {
+      const { data } = JSON.parse((e as MessageEvent).data);
+      if (activeCallRef.current && data.callId && data.callId !== activeCallRef.current) return; // a stale call ended, not ours
+      activeCallRef.current = null;
       setActive(false);
       reset();
     });
 
+    // Every coaching event is scoped to the call on air — ignore a stale/overlapping call's events.
+    const forActiveCall = (data: any) => !activeCallRef.current || data.callId === activeCallRef.current;
+
     // Instant tier: a new turn card with the pre-written line, ready for an AI upgrade.
     es.addEventListener("coach.nudge", (e) => {
       const { data } = JSON.parse((e as MessageEvent).data);
+      if (!forActiveCall(data)) return;
       if (data.source !== "playbook") return;
       keyRef.current += 1;
       const k = keyRef.current;
@@ -76,6 +101,7 @@ export default function LiveCoach() {
 
     es.addEventListener("coach.start", (e) => {
       const { data } = JSON.parse((e as MessageEvent).data);
+      if (!forActiveCall(data)) return;
       aiIdRef.current = data.id;
       if (pendingQuickRef.current != null) {
         aiCardRef.current = pendingQuickRef.current; // upgrade the quick card in place
@@ -84,13 +110,14 @@ export default function LiveCoach() {
         keyRef.current += 1;
         const k = keyRef.current;
         aiCardRef.current = k;
-        setItems((p) => cap([...p, { key: k, source: "ai", text: "", streaming: true, aiStarted: false }]));
+        // Drop any card still streaming from a superseded turn so half-lines never pile up.
+        setItems((p) => cap([...p.filter((it) => !it.streaming), { key: k, source: "ai", text: "", streaming: true, aiStarted: false, signal: data.signal ?? null }]));
       }
     });
 
     es.addEventListener("coach.token", (e) => {
       const { data } = JSON.parse((e as MessageEvent).data);
-      if (data.id !== aiIdRef.current) return;
+      if (!forActiveCall(data) || data.id !== aiIdRef.current) return;
       const k = aiCardRef.current;
       if (k == null) return;
       setItems((p) =>
@@ -106,14 +133,25 @@ export default function LiveCoach() {
 
     es.addEventListener("coach.done", (e) => {
       const { data } = JSON.parse((e as MessageEvent).data);
-      if (data.id !== aiIdRef.current) return;
+      if (!forActiveCall(data) || data.id !== aiIdRef.current) return;
       const k = aiCardRef.current;
-      setItems((p) =>
-        p.map((it) =>
+      setItems((p) => {
+        const next = p.map((it): Item =>
           it.key !== k ? it : data.text ? { ...it, source: "ai", text: data.text, streaming: false, aiStarted: true } : { ...it, streaming: false }
-        )
-      );
+        );
+        return next.filter((it) => !(it.key === k && !it.text)); // never leave an empty "…" card behind
+      });
       aiCardRef.current = null;
+    });
+
+    // A turn was superseded or had nothing to say: drop its half-written card so it never sticks.
+    es.addEventListener("coach.cancel", (e) => {
+      const { data } = JSON.parse((e as MessageEvent).data);
+      if (!forActiveCall(data) || data.id !== aiIdRef.current) return;
+      const k = aiCardRef.current;
+      setItems((p) => p.filter((it) => it.key !== k));
+      aiCardRef.current = null;
+      aiIdRef.current = null;
     });
 
     return () => es.close();
@@ -160,9 +198,16 @@ export default function LiveCoach() {
                   : "border-neutral-800 bg-neutral-900/40 opacity-70"
               }`}
             >
-              <div className={`mb-1 text-[10px] font-semibold uppercase tracking-wide ${quick ? "text-emerald-400" : "text-indigo-300"}`}>
-                {quick ? "⚡ Quick" : "✦ AI"}
-                {it.streaming && <span className="text-neutral-500"> · typing…</span>}
+              <div className="mb-1 flex items-center gap-1.5">
+                {it.signal && SIGNAL[it.signal] && (
+                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${SIGNAL[it.signal].cls}`}>
+                    {SIGNAL[it.signal].label}
+                  </span>
+                )}
+                <span className={`text-[10px] font-semibold uppercase tracking-wide ${quick ? "text-emerald-400" : "text-indigo-300"}`}>
+                  {quick ? "⚡ Quick" : "✦ AI"}
+                </span>
+                {it.streaming && <span className="text-[10px] text-neutral-500">typing…</span>}
               </div>
               <p className={`text-sm leading-snug ${latest ? "text-white" : "text-neutral-400"}`}>
                 {it.text || <span className="text-neutral-600">…</span>}

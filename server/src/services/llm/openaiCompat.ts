@@ -1,9 +1,15 @@
 import type { LLM, CompleteOpts } from "./index.js";
 
-const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
-const DEFAULT_MODEL = "deepseek-chat";
+// A chat client for any OpenAI-dialect endpoint (DeepSeek, Groq, …). One place for the request
+// shape and SSE streaming; each provider is just a base URL, key and default model.
+export type ProviderConfig = {
+  label: string;
+  base: string; // e.g. https://api.groq.com/openai/v1
+  keyEnv: string; // name of the env var holding the API key
+  defaultModel: string;
+  extraBody?: Record<string, unknown>; // provider-specific params (e.g. reasoning_effort)
+};
 
-// Retry transient network throws (not HTTP errors) — cloud calls can blip under a burst.
 async function postJson(url: string, init: RequestInit, tries = 3): Promise<Response> {
   let err: unknown;
   for (let i = 0; i < tries; i++) {
@@ -17,11 +23,12 @@ async function postJson(url: string, init: RequestInit, tries = 3): Promise<Resp
   throw err;
 }
 
-// DeepSeek speaks the OpenAI chat-completions dialect.
-export class DeepSeekLLM implements LLM {
+export class OpenAICompatLLM implements LLM {
+  constructor(private cfg: ProviderConfig) {}
+
   private get key(): string {
-    const k = process.env.DEEPSEEK_API_KEY;
-    if (!k) throw new Error("DEEPSEEK_API_KEY not set");
+    const k = process.env[this.cfg.keyEnv];
+    if (!k) throw new Error(`${this.cfg.keyEnv} not set`);
     return k;
   }
 
@@ -30,40 +37,38 @@ export class DeepSeekLLM implements LLM {
       ? [{ role: "system", content: opts.system }, ...opts.messages]
       : opts.messages;
     return {
-      model: opts.model ?? DEFAULT_MODEL,
+      model: opts.model ?? this.cfg.defaultModel,
       messages,
       temperature: opts.temperature ?? 0.4,
       max_tokens: opts.maxTokens ?? 800,
       stream,
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
+      ...(this.cfg.extraBody ?? {}),
     };
   }
 
   private headers() {
-    return {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${this.key}`,
-    };
+    return { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` };
   }
 
   async complete(opts: CompleteOpts): Promise<string> {
-    const r = await postJson(`${BASE}/chat/completions`, {
+    const r = await postJson(`${this.cfg.base}/chat/completions`, {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify(this.body(opts, false)),
     });
-    if (!r.ok) throw new Error(`DeepSeek ${r.status}: ${await r.text()}`);
+    if (!r.ok) throw new Error(`${this.cfg.label} ${r.status}: ${await r.text()}`);
     const data = (await r.json()) as any;
     return data.choices?.[0]?.message?.content ?? "";
   }
 
   async *stream(opts: CompleteOpts): AsyncIterable<string> {
-    const r = await postJson(`${BASE}/chat/completions`, {
+    const r = await postJson(`${this.cfg.base}/chat/completions`, {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify(this.body(opts, true)),
     });
-    if (!r.ok || !r.body) throw new Error(`DeepSeek ${r.status}: ${await r.text()}`);
+    if (!r.ok || !r.body) throw new Error(`${this.cfg.label} ${r.status}: ${await r.text()}`);
 
     const reader = r.body.getReader();
     const decoder = new TextDecoder();
@@ -80,11 +85,10 @@ export class DeepSeekLLM implements LLM {
         const payload = t.slice(5).trim();
         if (payload === "[DONE]") return;
         try {
-          const j = JSON.parse(payload);
-          const delta = j.choices?.[0]?.delta?.content;
+          const delta = JSON.parse(payload).choices?.[0]?.delta?.content;
           if (delta) yield delta as string;
         } catch {
-          // ignore keep-alive / partial
+          // keep-alive / partial line
         }
       }
     }

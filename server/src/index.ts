@@ -11,6 +11,7 @@ import { metricsRouter } from "./routes/metrics.js";
 import { streamRouter } from "./routes/stream.js";
 import { aircallRouter } from "./routes/aircall.js";
 import { attachCallSocket } from "./ws/callSocket.js";
+import { attachLiveAudioSocket } from "./ws/liveAudioSocket.js";
 import { ensureTopics } from "./services/kafka.js";
 import { startOutboxRelay } from "./services/outbox.js";
 import { startLeadWorker } from "./consumers/leadWorker.js";
@@ -34,6 +35,7 @@ app.use("/aircall", aircallRouter);
 const server = createServer(app);
 
 attachCallSocket(server);
+attachLiveAudioSocket(server);
 
 // Seed demo data when the database is empty (e.g. a host with an ephemeral disk).
 // In ISFY mode we pull real leads from their sandbox, so we never seed over them.
@@ -68,5 +70,8 @@ ensureSeeded()
   .finally(() => {
     server.listen(PORT, () => {
       console.log(`RevenueOS server on http://localhost:${PORT}`);
+      console.log(
+        `live copilot: ${process.env.GROQ_API_KEY ? `Groq (${process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b"})` : "DeepSeek"}`
+      );
     });
   });

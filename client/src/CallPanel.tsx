@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import AircallWorkspace from "aircall-everywhere";
 import { reviewLiveCall, dialNumber, bindCoach, endCoach, inboundCoach } from "./lib/api";
+import {
+  ensureLiveAudio,
+  attachLiveAudio,
+  detachLiveAudio,
+  stopLiveAudioSession,
+  liveAudioArmed,
+  onLiveAudioChange,
+} from "./lib/liveAudio";
 
 export default function CallPanel({
   active = true,
@@ -17,6 +25,7 @@ export default function CallPanel({
   // Tracks the lead the closer just clicked Call on, read by the once-mounted widget listeners.
   const armedLeadRef = useRef<string | null>(null);
   armedLeadRef.current = armedLeadId ?? null;
+  const audioAttachedRef = useRef(false); // stream live audio once per call, not per widget event
   const readyRef = useRef(false);
   const [ready, setReady] = useState(false); // logged in
   const [needsLogin, setNeedsLogin] = useState(false); // confirmed signed out
@@ -24,6 +33,7 @@ export default function CallPanel({
   const [showPhone, setShowPhone] = useState(false);
   const [to, setTo] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [coachArmed, setCoachArmed] = useState(liveAudioArmed());
 
   const markReady = () => {
     readyRef.current = true;
@@ -33,6 +43,7 @@ export default function CallPanel({
   };
 
   useEffect(() => {
+    onLiveAudioChange(() => setCoachArmed(liveAudioArmed()));
     const phone = new AircallWorkspace({
       domToLoadWorkspace: "#aircall-workspace",
       size: "auto",
@@ -52,14 +63,23 @@ export default function CallPanel({
         armedLeadRef.current = null;
       }
     };
+    // Start streaming the audio we grabbed on the Call click, once — the coach is bound by now.
+    const streamAudioOnce = (c: any) => {
+      if (c?.call_id && !audioAttachedRef.current) {
+        audioAttachedRef.current = true;
+        attachLiveAudio(String(c.call_id));
+      }
+    };
     phone.on("outgoing_call", (c) => {
       setOnCall(true);
       setStatus(`Dialing ${c?.to ?? ""}…`);
       bindIfArmed(c);
+      streamAudioOnce(c);
     });
     phone.on("outgoing_answered", (c) => {
       setStatus("Connected — call in progress");
       bindIfArmed(c);
+      streamAudioOnce(c);
     });
     phone.on("incoming_call", (c) => {
       setOnCall(true);
@@ -72,6 +92,8 @@ export default function CallPanel({
       setShowPhone(false);
       setStatus(`Call ended (${c?.duration ?? 0}s) — fetching transcript & scoring…`);
       armedLeadRef.current = null;
+      audioAttachedRef.current = false;
+      detachLiveAudio(); // stop this call's streams; keep the shared capture for the next call
       if (c?.call_id) {
         endCoach(String(c.call_id)); // close the live panel for this exact call
         reviewLiveCall(c.call_id).catch(() => {});
@@ -112,6 +134,19 @@ export default function CallPanel({
     };
   }, []);
 
+  // Typing a number straight into the panel is a user gesture, so grab the live-coach audio
+  // here (the tab-share picker needs a gesture); then dial. A cancelled share still dials.
+  const callNow = (num?: string) => {
+    // Arm the live coach if the closer hasn't already (no-op + no prompt once armed).
+    ensureLiveAudio().catch((e: any) => setStatus(e?.message ?? "Live coach audio not shared"));
+    dial(num);
+  };
+
+  // One-time "Start live coach" — grabs the shared tab audio once so later calls are silent.
+  const armCoachAudio = () => {
+    ensureLiveAudio().catch((e: any) => setStatus(e?.message ?? "Live coach audio not shared"));
+  };
+
   const dial = async (num?: string) => {
     const n = (num ?? to).trim();
     if (!n) return;
@@ -146,12 +181,12 @@ export default function CallPanel({
             <input
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && dial()}
+              onKeyDown={(e) => e.key === "Enter" && callNow()}
               placeholder="Call a number via Aircall — +15551234567"
               className="flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-neutral-500"
             />
             <button
-              onClick={() => dial()}
+              onClick={() => callNow()}
               disabled={!to.trim()}
               className="shrink-0 rounded-lg bg-emerald-500 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-emerald-400 disabled:opacity-50"
             >
@@ -178,6 +213,31 @@ export default function CallPanel({
                 className="text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline"
               >
                 {showPhone ? "Hide phone" : "Show phone"}
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-neutral-800 pt-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span className={`h-2 w-2 rounded-full ${coachArmed ? "bg-indigo-400" : "bg-neutral-600"}`} />
+              <span className={coachArmed ? "text-indigo-300" : "text-neutral-500"}>
+                {coachArmed
+                  ? "Live coach armed — every call is coached automatically"
+                  : "Live coach off — arm it once to get live suggestions on every call"}
+              </span>
+            </div>
+            {coachArmed ? (
+              <button
+                onClick={() => stopLiveAudioSession()}
+                className="shrink-0 rounded-lg border border-neutral-700 bg-neutral-800/60 px-3 py-1 font-medium text-neutral-300 transition hover:border-neutral-600 hover:text-white"
+              >
+                Stop live coach
+              </button>
+            ) : (
+              <button
+                onClick={armCoachAudio}
+                className="shrink-0 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1 font-medium text-indigo-300 transition hover:bg-indigo-500/20"
+              >
+                🎧 Start live coach
               </button>
             )}
           </div>

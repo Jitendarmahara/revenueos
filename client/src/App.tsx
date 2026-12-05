@@ -20,6 +20,7 @@ import {
   type TeamRow,
 } from "./lib/api";
 import { AircallCalls, TeamTable } from "./AircallReview";
+import { ensureLiveAudio } from "./lib/liveAudio";
 import CallReviewDetail from "./CallReviewDetail";
 
 const TYPE_STYLE: Record<Lead["type"], { label: string; cls: string }> = {
@@ -382,6 +383,9 @@ export default function App() {
                     </div>
                     <button
                       onClick={() => {
+                        // This click is a user gesture, so arm the live coach if it isn't already
+                        // (no prompt once armed); streaming starts when the call id arrives.
+                        ensureLiveAudio().catch(() => {});
                         armCoach(l.id);
                         setArmedLeadId(l.id);
                         setPendingDial(l.customer.phone);
